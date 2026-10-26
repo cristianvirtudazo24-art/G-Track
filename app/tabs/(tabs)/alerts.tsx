@@ -28,6 +28,8 @@ interface AdminContact {
   id: string;
   name: string;
   email?: string;
+  isOnline?: boolean;
+  status?: string;
 }
 
 interface AdminThread {
@@ -45,9 +47,9 @@ const ALERT_CONFIG: Record<string, { color: string; bg: string; icon: string; de
 };
 
 const DEFAULT_ADMIN_CONTACTS: AdminContact[] = [
-  { id: "1", name: "Stefan Flores", email: "hazelmaefernandez@gmail.com" },
-  { id: "3", name: "Germaine Kalimut ko", email: "education@example.com" },
-  { id: "5", name: "Nadezhda Jade Yncierto", email: "nadezhdajade.yncierto001@gmail.com" },
+  { id: "1", name: "Stefan Flores", email: "hazelmaefernandez@gmail.com", isOnline: true },
+  { id: "3", name: "Germaine Kalimut ko", email: "education@example.com", isOnline: false },
+  { id: "5", name: "Nadezhda Jade Yncierto", email: "nadezhdajade.yncierto001@gmail.com", isOnline: true },
 ];
 
 export default function AlertsScreen() {
@@ -72,6 +74,17 @@ export default function AlertsScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAlert, setSelectedAlert] = useState<AlertItem | null>(null);
   const [newMessageAlert, setNewMessageAlert] = useState<{ id: string; sender: string } | null>(null);
+
+  const isAdminOnline = useCallback((admin: any): boolean => {
+    if (!admin) return false;
+    return Boolean(
+      admin.isOnline === true ||
+      admin.is_online === true ||
+      admin.online === true ||
+      admin.status === 'online' ||
+      admin.is_active === true
+    );
+  }, []);
 
   const filteredAdminList = useMemo(() => {
     if (!searchQuery.trim()) return adminList;
@@ -168,30 +181,19 @@ export default function AlertsScreen() {
       // Parse admin list
       let adminContacts: AdminContact[] = [];
       const adminsRawObj: any = adminsRaw;
+      const parseAdmin = (item: any): AdminContact => ({
+        id: String(item.id ?? item.admin_id ?? item.staff_id ?? item.sender_id ?? item.user_id ?? item.userId),
+        name: item.name || item.full_name || item.admin_name || item.sender_name || item.username || item.email || 'Admin',
+        email: item.email,
+        isOnline: item.isOnline ?? item.is_online ?? item.online ?? (item.status === 'online'),
+      });
+
       if (Array.isArray(adminsRawObj)) {
-        adminContacts = adminsRawObj
-          .map((item: any) => ({
-            id: String(item.id ?? item.admin_id ?? item.staff_id ?? item.sender_id ?? item.user_id ?? item.userId),
-            name: item.name || item.full_name || item.admin_name || item.sender_name || item.username || item.email || 'Admin',
-            email: item.email,
-          }))
-          .filter((item: any) => item.id);
+        adminContacts = adminsRawObj.map(parseAdmin).filter((item: any) => item.id);
       } else if (adminsRawObj?.admins && Array.isArray(adminsRawObj.admins)) {
-        adminContacts = adminsRawObj.admins
-          .map((item: any) => ({
-            id: String(item.id ?? item.admin_id ?? item.staff_id ?? item.sender_id ?? item.user_id ?? item.userId),
-            name: item.name || item.full_name || item.admin_name || item.sender_name || item.username || item.email || 'Admin',
-            email: item.email,
-          }))
-          .filter((item: any) => item.id);
+        adminContacts = adminsRawObj.admins.map(parseAdmin).filter((item: any) => item.id);
       } else if (adminsRawObj?.data && Array.isArray(adminsRawObj.data)) {
-        adminContacts = adminsRawObj.data
-          .map((item: any) => ({
-            id: String(item.id ?? item.admin_id ?? item.staff_id ?? item.sender_id ?? item.user_id ?? item.userId),
-            name: item.name || item.full_name || item.admin_name || item.sender_name || item.username || item.email || 'Admin',
-            email: item.email,
-          }))
-          .filter((item: any) => item.id);
+        adminContacts = adminsRawObj.data.map(parseAdmin).filter((item: any) => item.id);
       }
 
       setAdminList(adminContacts);
@@ -637,6 +639,9 @@ export default function AlertsScreen() {
                     {adminList.map((admin) => {
                       const firstInitial = admin.name.charAt(0).toUpperCase();
                       const firstName = admin.name.split(' ')[0];
+                      const isOnline = isAdminOnline(admin);
+                      const unread = getUnreadCountForAdmin(admin.id);
+
                       return (
                         <TouchableOpacity
                           key={admin.id}
@@ -652,7 +657,12 @@ export default function AlertsScreen() {
                             <View style={styles.activeAdminAvatar}>
                               <Text style={styles.activeAdminAvatarText}>{firstInitial}</Text>
                             </View>
-                            <View style={styles.onlineBadge} />
+                            {isOnline && <View style={styles.onlineBadge} />}
+                            {unread > 0 && (
+                              <View style={styles.unreadMsgBadge}>
+                                <Text style={styles.unreadMsgBadgeText}>{unread > 9 ? '9+' : unread}</Text>
+                              </View>
+                            )}
                           </View>
                           <Text style={styles.activeAdminName} numberOfLines={1}>
                             {firstName}
@@ -677,6 +687,7 @@ export default function AlertsScreen() {
                   ListEmptyComponent={<Text style={styles.emptyText}>No admins found.</Text>}
                   renderItem={({ item }) => {
                     const unread = getUnreadCountForAdmin(item.id);
+                    const isOnline = isAdminOnline(item);
                     const thread = adminThreads.find(t => t.id === item.id);
                     const lastMsg = thread?.lastMessage || 'Tap to start conversation';
                     const lastMsgTime = thread?.updatedAt ? formatTime(new Date(thread.updatedAt).toISOString()) : '';
@@ -695,7 +706,8 @@ export default function AlertsScreen() {
                           <View style={styles.messengerAvatar}>
                             <Text style={styles.messengerAvatarText}>{item.name.charAt(0).toUpperCase()}</Text>
                           </View>
-                          <View style={styles.onlineBadge} />
+                          {isOnline && <View style={styles.onlineBadge} />}
+                          {unread > 0 && <View style={styles.unreadMsgBadgeSmall} />}
                         </View>
 
                         <View style={styles.messengerContent}>
@@ -732,6 +744,7 @@ export default function AlertsScreen() {
                   ListEmptyComponent={<Text style={styles.emptyText}>No admin conversations available yet.</Text>}
                   renderItem={({ item }) => {
                     const unread = getUnreadCountForAdmin(item.id);
+                    const isOnline = isAdminOnline(item);
                     const lastMsgTime = item.updatedAt ? formatTime(new Date(item.updatedAt).toISOString()) : '';
 
                     return (
@@ -747,7 +760,8 @@ export default function AlertsScreen() {
                           <View style={styles.messengerAvatar}>
                             <Text style={styles.messengerAvatarText}>{item.name.charAt(0).toUpperCase()}</Text>
                           </View>
-                          <View style={styles.onlineBadge} />
+                          {isOnline && <View style={styles.onlineBadge} />}
+                          {unread > 0 && <View style={styles.unreadMsgBadgeSmall} />}
                         </View>
 
                         <View style={styles.messengerContent}>
@@ -788,14 +802,20 @@ export default function AlertsScreen() {
                   <View style={styles.chatHeaderAvatar}>
                     <Text style={styles.chatHeaderAvatarText}>{(selectedAdminName || 'A').charAt(0).toUpperCase()}</Text>
                   </View>
-                  <View style={styles.chatHeaderOnlineDot} />
+                  {isAdminOnline(selectedAdminFromList || selectedAdminThread) && <View style={styles.chatHeaderOnlineDot} />}
                 </View>
 
                 <View style={styles.chatHeaderTitleWrap}>
                   <Text style={styles.chatHeaderTitle}>{selectedAdminName || 'Admin Chat'}</Text>
                   <View style={styles.chatHeaderSubRow}>
-                    <View style={styles.chatHeaderGreenDot} />
-                    <Text style={styles.chatHeaderSubtitle}>Active Now • School Admin</Text>
+                    {isAdminOnline(selectedAdminFromList || selectedAdminThread) ? (
+                      <>
+                        <View style={styles.chatHeaderGreenDot} />
+                        <Text style={styles.chatHeaderSubtitle}>Active Now • School Admin</Text>
+                      </>
+                    ) : (
+                      <Text style={styles.chatHeaderSubtitle}>School Admin</Text>
+                    )}
                   </View>
                 </View>
               </View>
@@ -1284,6 +1304,38 @@ const styles = StyleSheet.create({
     backgroundColor: '#22C55E',
     borderWidth: 2,
     borderColor: '#FFFFFF',
+  },
+  unreadMsgBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    backgroundColor: '#EF4444',
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    zIndex: 10,
+  },
+  unreadMsgBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  unreadMsgBadgeSmall: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#EF4444',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    zIndex: 10,
   },
   activeAdminName: {
     fontSize: 12,

@@ -105,10 +105,10 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <MaterialCommunityIcons name="alert-octagon-outline" size={20} color="#E8313A" />
-                  <Text style={styles.sectionTitle}>3. Emergency SOS & Blackout Features</Text>
+                  <Text style={styles.sectionTitle}>3. Emergency SOS Features</Text>
                 </View>
                 <Text style={styles.paragraph}>
-                  The SOS Alert and Blackout tools are intended strictly for genuine safety emergencies or critical assistance requests.
+                  The SOS Alert tool is intended strictly for genuine safety emergencies or critical assistance requests.
                 </Text>
                 <View style={styles.bulletItem}>
                   <Text style={styles.bulletPoint}>•</Text>

@@ -40,22 +40,8 @@ export interface SOSAlertVideo {
   latitude: number;
   longitude: number;
   battery: number;
-  signal: string;
   timestamp: string;
   message?: string;
-}
-
-export interface BlackoutAlert {
-  id: string | number;
-  studentId: string | number;
-  studentName: string;
-  battery: number;
-  signal: string;
-  latitude: number;
-  longitude: number;
-  timestamp: string;
-  message?: string;
-  status: 'new' | 'acknowledged' | 'resolved';
 }
 
 export interface BroadcastNotification {

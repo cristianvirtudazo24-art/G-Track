@@ -1146,9 +1146,6 @@ const styles = StyleSheet.create({
   sosButton: {
     backgroundColor: '#E8313A',
   },
-  blackoutButton: {
-    backgroundColor: '#F97316',
-  },
   emergencyButtonIcon: {
     marginBottom: 12,
   },

@@ -4,7 +4,7 @@ import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface Props {
   isVisible: boolean;
-  type: 'help' | 'safe' | 'blackout' | null;
+  type: 'help' | 'safe' | null;
   customTitle?: string;
   customSub?: string;
   onClose: () => void;
@@ -13,7 +13,6 @@ interface Props {
 const INFO: Record<string, { icon: string; color: string; bg: string; label: string; sub: string }> = {
   help:     { icon: 'alert-octagon', color: '#E8313A', bg: '#FEE2E2', label: 'Alert Sent!',        sub: 'Admin has been alerted. Help is on the way.' },
   safe:     { icon: 'shield-check', color: '#059669', bg: '#D1FAE5', label: 'Status Updated!',    sub: 'You marked yourself as safe.' },
-  blackout: { icon: 'lightning-bolt', color: '#F97316', bg: '#FFF7ED', label: 'Blackout Reported!', sub: 'Admin has been notified of power loss.' },
 };
 
 export const StatusSuccessModal = ({ isVisible, type, customTitle, customSub, onClose }: Props) => {

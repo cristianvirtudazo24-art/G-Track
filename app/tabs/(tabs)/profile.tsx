@@ -438,7 +438,7 @@ const styles = StyleSheet.create({
   },
   body: {
     padding: 16,
-    paddingBottom: 36,
+    paddingBottom: 110,
   },
   card: {
     backgroundColor: '#FFFFFF',
@@ -478,12 +478,14 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   infoLabel: {
-    flex: 1,
     fontSize: 14,
     color: '#64748B',
     fontWeight: Typography.fontWeight.medium,
+    marginRight: 8,
+    minWidth: 70,
   },
   infoValue: {
+    flex: 1,
     fontSize: 14,
     color: '#0F172A',
     fontWeight: Typography.fontWeight.bold,

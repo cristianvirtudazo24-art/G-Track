@@ -152,10 +152,12 @@ export default function AdminActivityScreen() {
                 </View>
               </View>
               <View style={styles.detailField}>
-                <Text style={styles.detailLabel}>SIGNAL STATUS</Text>
-                <View style={styles.signalBadge}>
-                  <MaterialCommunityIcons name="wifi" size={14} color="#1E2F97" />
-                  <Text style={styles.signalText}>{selectedStudent.signal || (lastLocation ? lastLocation.signal || 'Strong' : 'No signal')}</Text>
+                <Text style={styles.detailLabel}>CONNECTION STATUS</Text>
+                <View style={[styles.statusBadge, { backgroundColor: selectedStudent.status === 'online' ? '#DCFCE7' : '#F1F5F9', alignSelf: 'flex-start' }]}>
+                  <View style={[styles.statusDot, { backgroundColor: selectedStudent.status === 'online' ? '#16A34A' : '#94A3B8' }]} />
+                  <Text style={[styles.statusText, { color: selectedStudent.status === 'online' ? '#15803D' : '#64748B' }]}>
+                    {selectedStudent.status === 'online' ? 'Online' : 'Offline'}
+                  </Text>
                 </View>
               </View>
             </View>
@@ -173,7 +175,6 @@ export default function AdminActivityScreen() {
           {history.length > 0 ? (
             history.map((item: any, index: number) => {
               const isHelp = item.status === 'help' || item.status === 'emergency';
-              const isBlackout = item.status === 'blackout';
               const isSafe = item.status === 'safe' || !item.status;
 
               return (
@@ -181,10 +182,10 @@ export default function AdminActivityScreen() {
                   <View style={styles.timelineIconCol}>
                     <View style={[
                       styles.timelineDot,
-                      isHelp ? styles.dotRed : isBlackout ? styles.dotOrange : styles.dotGreen
+                      isHelp ? styles.dotRed : styles.dotGreen
                     ]}>
                       <MaterialCommunityIcons 
-                        name={isHelp ? "alert-circle" : isBlackout ? "flash-off" : "check-circle"} 
+                        name={isHelp ? "alert-circle" : "check-circle"} 
                         size={14} 
                         color="#FFF" 
                       />
@@ -198,11 +199,11 @@ export default function AdminActivityScreen() {
                   <View style={styles.timelineStatusRow}>
                     <View style={[
                       styles.statusBadge,
-                      { backgroundColor: isHelp ? '#FEE2E2' : isBlackout ? '#FFEDD5' : '#DCFCE7' }
+                      { backgroundColor: isHelp ? '#FEE2E2' : '#DCFCE7' }
                     ]}>
                       <Text style={[
                         styles.statusText,
-                        { color: isHelp ? '#DC2626' : isBlackout ? '#C2410C' : '#15803D' }
+                        { color: isHelp ? '#DC2626' : '#15803D' }
                       ]}>{item.status ? item.status.toUpperCase() : 'SAFE'}</Text>
                     </View>
                   </View>
@@ -330,7 +331,6 @@ export default function AdminActivityScreen() {
                 <Text style={[styles.tableHeaderCell, { flex: 0.9 }]}>Gender</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1 }]}>Status</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 0.9 }]}>Battery</Text>
-                <Text style={[styles.tableHeaderCell, { flex: 1.1 }]}>Signal</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.3 }]}>Last Update</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2 }]}>Contact</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: 'center' }]}>Action</Text>
@@ -360,7 +360,6 @@ export default function AdminActivityScreen() {
                       <Text style={[styles.tableCell, { flex: 0.9 }]} numberOfLines={1}>
                         {bat !== undefined && bat !== null ? `${bat}%` : '—'}
                       </Text>
-                      <Text style={[styles.tableCell, { flex: 1.1 }]} numberOfLines={1}>{student.signal || '—'}</Text>
                       <Text style={[styles.tableCellMuted, { flex: 1.3 }]} numberOfLines={1}>
                         {lastLocation ? new Date(lastLocation.recorded_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'No pings'}
                       </Text>
@@ -509,8 +508,6 @@ const styles = StyleSheet.create({
   batteryMed: { backgroundColor: '#FEF3C7' },
   batteryLow: { backgroundColor: '#FEE2E2' },
   batteryText: { fontWeight: '800', fontSize: 12 },
-  signalBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#F1F5F9', paddingVertical: 4, paddingHorizontal: 10, borderRadius: 10, alignSelf: 'flex-start' },
-  signalText: { color: '#1E2F97', fontWeight: '700', fontSize: 12 },
   historyCard: { backgroundColor: '#fff', borderRadius: 20, padding: 18, elevation: 2, shadowColor: '#1E2F97', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.05, shadowRadius: 8, marginHorizontal: 16, borderWidth: 1, borderColor: '#E2E8F0' },
   historyTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4 },
   historyTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },

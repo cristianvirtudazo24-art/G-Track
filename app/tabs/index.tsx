@@ -107,6 +107,53 @@ export default function LoginScreen() {
     }
   };
 
+  const handleQuickLogin = async (quickRole: 'student' | 'admin') => {
+    try {
+      setIsSubmitting(true);
+      clearErrors();
+      await AsyncStorage.setItem('userRole', quickRole);
+
+      if (quickRole === 'student') {
+        const mockStudent = {
+          id: 1,
+          name: "Cristian Virtudazo",
+          student_id: "2026-0001",
+          email: "student@gtrack.ph",
+          gender: "Male"
+        };
+        await AsyncStorage.setItem('userDbId', '1');
+        await AsyncStorage.setItem('studentId', '2026-0001');
+        await AsyncStorage.setItem('studentProfile', JSON.stringify(mockStudent));
+        await AsyncStorage.setItem('studentEmail', mockStudent.email);
+        await AsyncStorage.setItem('studentName', mockStudent.name);
+        await AsyncStorage.setItem('studentGender', mockStudent.gender);
+
+        try {
+          await startContinuousSharing('1');
+        } catch (locErr) {
+          console.warn('Continuous sharing skipped in dev bypass:', locErr);
+        }
+
+        router.replace('/tabs/home');
+      } else {
+        const mockAdmin = {
+          id: 1,
+          name: "Stefan Flores",
+          staff_id: "ADMIN001",
+          email: "hazelmaefernandez@gmail.com"
+        };
+        await AsyncStorage.setItem('userDbId', '1');
+        await AsyncStorage.setItem('studentEmail', mockAdmin.email);
+        await AsyncStorage.setItem('studentName', mockAdmin.name);
+        router.replace('/tabs/(adminTabs)/dashboard');
+      }
+    } catch (e) {
+      console.error('Quick login error:', e);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <ImageBackground
       source={require('../../assets/images/login_bg.png')}
@@ -273,6 +320,34 @@ export default function LoginScreen() {
                 <Text style={styles.buttonText}>Login</Text>
               )}
             </TouchableOpacity>
+
+            {/* Quick Demo Login (Offline Dev Mode) */}
+            <View style={styles.devQuickLoginContainer}>
+              <View style={styles.devDivider}>
+                <View style={styles.devLine} />
+                <Text style={styles.devDividerText}>DEV QUICK BYPASS</Text>
+                <View style={styles.devLine} />
+              </View>
+              <View style={styles.devButtonsRow}>
+                <TouchableOpacity
+                  style={[styles.devButton, styles.devButtonStudent]}
+                  onPress={() => handleQuickLogin('student')}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="account-school" size={18} color="#1E2F97" />
+                  <Text style={styles.devButtonTextStudent}>Demo Student</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[styles.devButton, styles.devButtonAdmin]}
+                  onPress={() => handleQuickLogin('admin')}
+                  activeOpacity={0.8}
+                >
+                  <MaterialCommunityIcons name="shield-account" size={18} color="#059669" />
+                  <Text style={styles.devButtonTextAdmin}>Demo Admin</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
 
             {/* Forgot Password Link */}
             <TouchableOpacity 
@@ -504,5 +579,66 @@ const styles = StyleSheet.create({
     color: '#1E2F97',
     fontWeight: '700',
     textDecorationLine: 'underline',
+  },
+  devQuickLoginContainer: {
+    width: '100%',
+    marginTop: 18,
+    marginBottom: 4,
+  },
+  devDivider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  devLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#E2E8F0',
+  },
+  devDividerText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#94A3B8',
+    letterSpacing: 0.8,
+    marginHorizontal: 10,
+  },
+  devButtonsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+  },
+  devButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 8,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    gap: 6,
+    elevation: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+  },
+  devButtonStudent: {
+    backgroundColor: '#EEF2FF',
+    borderColor: '#C7D2FE',
+  },
+  devButtonAdmin: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#A7F3D0',
+  },
+  devButtonTextStudent: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1E2F97',
+  },
+  devButtonTextAdmin: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
   },
 });

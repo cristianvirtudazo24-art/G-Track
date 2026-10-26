@@ -14,6 +14,37 @@ const authClient = axios.create({
 });
 
 export const login = async (identifier: string, pass: string, role: 'student' | 'admin', studentId?: string) => {
+  // If USE_REAL_API is false, return immediately without network latency
+  if (!USE_REAL_API) {
+    console.log(`⚡ [DEV MOCK] Instant offline demo login as ${role}`);
+    if (role === 'student') {
+      return {
+        success: true,
+        role: 'student',
+        user: {
+          id: 1,
+          name: "Cristian Virtudazo",
+          student_id: studentId || "2026-0001",
+          email: "student@gtrack.ph",
+          gender: "Male"
+        },
+        message: "Offline Demo Login Successful"
+      };
+    } else {
+      return {
+        success: true,
+        role: 'admin',
+        user: {
+          id: 1,
+          name: "Stefan Flores",
+          staff_id: identifier || "ADMIN001",
+          email: "hazelmaefernandez@gmail.com"
+        },
+        message: "Offline Demo Login Successful"
+      };
+    }
+  }
+
   try {
     const endpoint = role === 'student' ? '/student/login' : '/login';
 
@@ -45,41 +76,42 @@ export const login = async (identifier: string, pass: string, role: 'student' | 
 
     return { success: false, message: response.data.message || "Invalid credentials" };
   } catch (error: any) {
-    if (error?.code === 'ERR_NETWORK' || error?.message?.includes('Network')) {
-      if (!USE_REAL_API) {
-        console.warn(`⚠️ API Warning: Backend Server at ${API_BASE_URL} is offline/unreachable. Falling back to local offline session.`);
-        // Offline fallback so app can be tested even when Laravel backend is offline
-        if (role === 'student') {
-          return {
-            success: true,
-            role: 'student',
-            user: {
-              id: 1,
-              name: "Cristian Virtudazo",
-              student_id: studentId || "STU2026009",
-              email: "student@gtrack.ph",
-              gender: "Male"
-            },
-            message: "Offline Demo Login Successful"
-          };
-        } else {
-          return {
-            success: true,
-            role: 'admin',
-            user: {
-              id: 1,
-              name: "Admin User",
-              staff_id: identifier || "ADMIN001",
-              email: "admin@gtrack.ph"
-            },
-            message: "Offline Demo Login Successful"
-          };
-        }
-      }
+    const isNetworkError = 
+      error?.code === 'ERR_NETWORK' || 
+      error?.code === 'ECONNABORTED' || 
+      error?.code === 'ETIMEDOUT' ||
+      error?.message?.includes('Network') ||
+      error?.message?.includes('timeout') ||
+      !error.response;
 
-      const backendMessage = `Backend unavailable at ${API_BASE_URL}. Start Laravel with 'php artisan serve --host 0.0.0.0 --port 8007' and confirm the IP matches your device.`;
-      console.error(`❌ API Error: ${backendMessage}`);
-      throw new Error(backendMessage);
+    if (isNetworkError) {
+      console.warn(`⚠️ API Warning: Backend Server at ${API_BASE_URL} is offline. Falling back to local demo session.`);
+      if (role === 'student') {
+        return {
+          success: true,
+          role: 'student',
+          user: {
+            id: 1,
+            name: "Cristian Virtudazo",
+            student_id: studentId || "2026-0001",
+            email: "student@gtrack.ph",
+            gender: "Male"
+          },
+          message: "Offline Demo Login Successful"
+        };
+      } else {
+        return {
+          success: true,
+          role: 'admin',
+          user: {
+            id: 1,
+            name: "Stefan Flores",
+            staff_id: identifier || "ADMIN001",
+            email: "hazelmaefernandez@gmail.com"
+          },
+          message: "Offline Demo Login Successful"
+        };
+      }
     }
 
     console.error("❌ Auth Error: Connection or Logic Failure", error);

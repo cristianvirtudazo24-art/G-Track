@@ -9,7 +9,7 @@ export interface OtherStudentLocation {
   name: string;
   latitude: number;
   longitude: number;
-  sos_status?: 'safe' | 'help' | 'blackout' | string;
+  sos_status?: 'safe' | 'help' | string;
 }
 
 interface StudentMapViewProps {
@@ -63,7 +63,6 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
         }
         .status-safe { background-color: #059669; }
         .status-help { background-color: #DC2626; }
-        .status-blackout { background-color: #D97706; }
         
         .pulse-help {
           position: absolute;
@@ -117,9 +116,10 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
         var otherStudentsData = ${JSON.stringify(otherStudents)};
         otherStudentsData.forEach(function(st) {
           if (st.latitude && st.longitude) {
-            var statusClass = st.sos_status === 'help' ? 'status-help' : (st.sos_status === 'blackout' ? 'status-blackout' : 'status-safe');
-            var pulseHtml = st.sos_status === 'help' ? '<div class="pulse-help"></div>' : '';
-            var statusLabel = st.sos_status === 'help' ? '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>' : (st.sos_status === 'blackout' ? '<span style="color:#D97706;font-weight:bold;">⚡ Blackout</span>' : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>');
+            var isHelp = st.sos_status === 'help';
+            var statusClass = isHelp ? 'status-help' : 'status-safe';
+            var pulseHtml = isHelp ? '<div class="pulse-help"></div>' : '';
+            var statusLabel = isHelp ? '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>' : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>';
 
             var classmateIcon = L.divIcon({
               className: 'classmate-pin-wrapper',

@@ -90,7 +90,6 @@ export const Colors = {
   status: {
     safe: successGreen,
     help: accentRed,
-    blackout: primaryOrange,
     offline: slate400,
     online: successGreen,
   },

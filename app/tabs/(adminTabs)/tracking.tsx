@@ -43,7 +43,6 @@ export default function AdminTrackingScreen() {
   // Count status stats
   const safeCount = locations.filter(loc => !loc.sos_status || loc.sos_status === 'safe').length;
   const helpCount = locations.filter(loc => loc.sos_status === 'help' || loc.sos_status === 'danger' || loc.sos_status === 'sos').length;
-  const blackoutCount = locations.filter(loc => loc.sos_status === 'blackout').length;
 
   const centerLat = 10.2952207;
   const centerLon = 123.8955044;
@@ -87,7 +86,6 @@ export default function AdminTrackingScreen() {
           
           .status-safe { background-color: #059669; }
           .status-help { background-color: #DC2626; }
-          .status-blackout { background-color: #F97316; }
 
           .pulse-help {
             position: absolute;
@@ -98,17 +96,6 @@ export default function AdminTrackingScreen() {
             top: -11px;
             left: -11px;
             animation: pulse-heartbeat 1.2s infinite ease-in-out;
-          }
-
-          .pulse-blackout {
-            position: absolute;
-            width: 40px;
-            height: 40px;
-            border-radius: 50%;
-            background-color: rgba(249, 115, 22, 0.4);
-            top: -9px;
-            left: -9px;
-            animation: pulse-heartbeat 1.8s infinite ease-in-out;
           }
 
           @keyframes pulse-heartbeat {
@@ -144,16 +131,13 @@ export default function AdminTrackingScreen() {
           
           pins.forEach(function(st) {
             var isHelp = st.status === 'help' || st.status === 'danger' || st.status === 'sos';
-            var isBlackout = st.status === 'blackout';
 
-            var statusClass = isHelp ? 'status-help' : (isBlackout ? 'status-blackout' : 'status-safe');
-            var pulseHtml = isHelp ? '<div class="pulse-help"></div>' : (isBlackout ? '<div class="pulse-blackout"></div>' : '');
+            var statusClass = isHelp ? 'status-help' : 'status-safe';
+            var pulseHtml = isHelp ? '<div class="pulse-help"></div>' : '';
             
             var statusTag = isHelp 
               ? '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>' 
-              : (isBlackout 
-                ? '<span style="color:#F97316;font-weight:bold;">⚡ Blackout Alert</span>' 
-                : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>');
+              : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>';
 
             var customIcon = L.divIcon({
               className: 'custom-pin-container',
@@ -228,14 +212,6 @@ export default function AdminTrackingScreen() {
             <Text style={[styles.metricVal, { color: '#DC2626' }]}>{helpCount}</Text>
             <Text style={[styles.metricLabel, { color: '#DC2626' }]}>Emergency</Text>
           </View>
-
-          <View style={[styles.metricCard, styles.blackoutCard]}>
-            <View style={styles.metricIconWrap}>
-              <MaterialCommunityIcons name="lightning-bolt" size={18} color="#F97316" />
-            </View>
-            <Text style={[styles.metricVal, { color: '#F97316' }]}>{blackoutCount}</Text>
-            <Text style={[styles.metricLabel, { color: '#F97316' }]}>Blackout</Text>
-          </View>
         </View>
 
         {/* Class Filter Pills */}
@@ -292,10 +268,6 @@ export default function AdminTrackingScreen() {
             <View style={styles.legendItem}>
               <View style={[styles.legendColor, { backgroundColor: '#DC2626' }]} />
               <Text style={styles.legendLabel}>Emergency</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#F97316' }]} />
-              <Text style={styles.legendLabel}>Blackout</Text>
             </View>
           </View>
         </View>
@@ -358,10 +330,6 @@ const styles = StyleSheet.create({
   helpCard: {
     borderColor: '#FECACA',
     backgroundColor: '#FEF2F2',
-  },
-  blackoutCard: {
-    borderColor: '#FED7AA',
-    backgroundColor: '#FFF7ED',
   },
   metricIconWrap: {
     marginBottom: 4,

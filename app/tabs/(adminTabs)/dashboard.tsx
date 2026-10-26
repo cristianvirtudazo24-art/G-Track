@@ -143,7 +143,7 @@ export default function AdminDashboard() {
                   </View>
                 </View>
                 <Text style={[styles.cardNumberLarge, { color: '#DC2626' }]}>{offlineCount}</Text>
-                <Text style={styles.cardSubtitle}>No Active Signal</Text>
+                <Text style={styles.cardSubtitle}>Currently Disconnected</Text>
               </View>
 
               {/* Refresh Info */}

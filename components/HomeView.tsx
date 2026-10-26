@@ -4,7 +4,6 @@ import React from 'react';
 import { Platform, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LocationCard } from './LocationCard';
-import { SOSModal } from './SOSModal';
 import { StudentMapView } from './StudentMapView';
 
 export const HomeView = ({
@@ -16,6 +15,8 @@ export const HomeView = ({
   onSOSAction = () => {},
   onSafeAction = () => {},
   cameraRef = null,
+  isRecording = false,
+  isUploading = false,
   studentName = 'Student',
   currentStatus = 'safe',
 }: any) => {
@@ -32,14 +33,6 @@ export const HomeView = ({
           borderColor: '#EF4444',
           bgColor: 'rgba(239, 68, 68, 0.15)',
           icon: 'alert-circle' as const,
-        };
-      case 'blackout':
-        return {
-          text: 'Blackout',
-          color: '#FB923C',
-          borderColor: '#F97316',
-          bgColor: 'rgba(249, 115, 22, 0.15)',
-          icon: 'lightning-bolt' as const,
         };
       default: // safe
         return {
@@ -99,53 +92,57 @@ export const HomeView = ({
         />
       </View>
 
-      {/* Quick Actions Footer */}
+      {/* Quick Actions Footer - Single Dynamic Action Button */}
       <View style={styles.footer}>
-        <Text style={styles.sectionLabel}>QUICK ACTIONS</Text>
+        <Text style={styles.sectionLabel}>
+          {currentStatus === 'help' ? 'EMERGENCY STATUS' : 'EMERGENCY ACTION'}
+        </Text>
         <View style={styles.btnRow}>
-          {/* SOS Button */}
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.sosBtn]}
-            onPress={() => setModalVisible(true)}
-            activeOpacity={0.85}
-          >
-            <View style={styles.btnContent}>
-              <View style={styles.iconCircleRed}>
-                <MaterialCommunityIcons name="alert-outline" size={20} color="white" />
+          {currentStatus === 'help' ? (
+            /* Big Green 'I Am Safe' Button (appears only when SOS was clicked) */
+            <TouchableOpacity
+              style={[styles.singleBtn, styles.safeBtn]}
+              onPress={onSafeAction}
+              activeOpacity={0.85}
+            >
+              <View style={styles.btnContent}>
+                <View style={styles.iconCircleGreen}>
+                  <MaterialCommunityIcons name="shield-check" size={26} color="white" />
+                </View>
+                <View style={styles.btnTextCol}>
+                  <Text style={styles.btnTitle}>I&apos;m Safe</Text>
+                  <Text style={styles.btnSub}>
+                    {isRecording 
+                      ? '🔴 Recording emergency video (9s)...' 
+                      : isUploading 
+                      ? 'Uploading video feed to Admin...' 
+                      : 'Tap to resolve emergency alert'}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.btnTextCol}>
-                <Text style={styles.btnTitle}>SOS</Text>
-                <Text style={styles.btnSub}>Report emergency</Text>
+              <MaterialCommunityIcons name="chevron-right" size={22} color="white" style={styles.chevron} />
+            </TouchableOpacity>
+          ) : (
+            /* Big Red 'I Need Help' SOS Button (default state - direct trigger without modal) */
+            <TouchableOpacity
+              style={[styles.singleBtn, styles.sosBtn]}
+              onPress={() => onSOSAction('help')}
+              activeOpacity={0.85}
+            >
+              <View style={styles.btnContent}>
+                <View style={styles.iconCircleRed}>
+                  <MaterialCommunityIcons name="alert-octagon" size={26} color="white" />
+                </View>
+                <View style={styles.btnTextCol}>
+                  <Text style={styles.btnTitle}>I Need Help (SOS)</Text>
+                  <Text style={styles.btnSub}>Instant emergency alert & live video feed</Text>
+                </View>
               </View>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={16} color="white" style={styles.chevron} />
-          </TouchableOpacity>
-
-          {/* I'm Safe Button */}
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.safeBtn]}
-            onPress={onSafeAction}
-            activeOpacity={0.85}
-          >
-            <View style={styles.btnContent}>
-              <View style={styles.iconCircleGreen}>
-                <MaterialCommunityIcons name="shield-check-outline" size={20} color="white" />
-              </View>
-              <View style={styles.btnTextCol}>
-                <Text style={styles.btnTitle}>I&apos;m Safe</Text>
-                <Text style={styles.btnSub}>Send check-in</Text>
-              </View>
-            </View>
-            <MaterialCommunityIcons name="chevron-right" size={16} color="white" style={styles.chevron} />
-          </TouchableOpacity>
+              <MaterialCommunityIcons name="chevron-right" size={22} color="white" style={styles.chevron} />
+            </TouchableOpacity>
+          )}
         </View>
       </View>
-
-      <SOSModal
-        isVisible={modalVisible}
-        onClose={() => setModalVisible(false)}
-        onSelectAction={onSOSAction}
-      />
     </View>
   );
 };
@@ -227,21 +224,20 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   btnRow: {
-    flexDirection: 'row',
-    gap: 10,
+    width: '100%',
   },
-  actionBtn: {
-    flex: 1,
-    height: 60,
-    borderRadius: 16,
+  singleBtn: {
+    width: '100%',
+    height: 66,
+    borderRadius: 18,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    elevation: 3,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
+    paddingHorizontal: 16,
+    elevation: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
   },
   sosBtn: {
     backgroundColor: '#DC2626',
@@ -257,38 +253,40 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   iconCircleRed: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 12,
   },
   iconCircleGreen: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 8,
+    marginRight: 12,
   },
   btnTextCol: {
     justifyContent: 'center',
+    flex: 1,
   },
   btnTitle: {
     color: '#FFFFFF',
-    fontSize: 15,
+    fontSize: 17,
     fontWeight: '800',
+    letterSpacing: 0.3,
   },
   btnSub: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 9,
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 11,
     fontWeight: '500',
-    marginTop: 1,
+    marginTop: 2,
   },
   chevron: {
-    opacity: 0.8,
+    opacity: 0.85,
   },
 });

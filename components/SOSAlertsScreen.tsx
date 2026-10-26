@@ -11,7 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { getSosAlerts, updateBlackoutAlertStatus, resolveSOSAlert } from '../services/api';
+import { getSosAlerts, updateNotificationStatus, resolveSOSAlert } from '../services/api';
 import SOSVideoPlayer from './SOSVideoPlayer';
 import { SOSAlertVideo } from '../types/index';
 import { API_BASE_URL } from '../constants/Network';
@@ -50,7 +50,7 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
 
   const handleAcknowledgeAlert = async (alertId: string) => {
     try {
-      const result = await updateBlackoutAlertStatus(alertId, 'acknowledged');
+      const result = await updateNotificationStatus(alertId, 'acknowledged');
       if (result) {
         Alert.alert('Success', 'SOS alert acknowledged.', [
           { text: 'OK', onPress: () => loadSosAlerts() }
@@ -183,14 +183,6 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
           <View style={styles.telemetryCol}>
             <Text style={styles.telemetryLabel}>LIVE BATTERY</Text>
             <Text style={styles.telemetryValue}>🔋 {Math.round(alert.battery)}%</Text>
-          </View>
-
-          {/* Live Signal */}
-          <View style={styles.telemetryCol}>
-            <Text style={styles.telemetryLabel}>LIVE SIGNAL</Text>
-            <Text style={styles.telemetryValue} numberOfLines={1}>
-              📶 {alert.signal || 'WiFi - Good'}
-            </Text>
           </View>
 
           {/* Last Known Location */}
