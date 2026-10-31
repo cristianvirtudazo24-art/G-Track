@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, DeviceEventEmitter, FlatList, Keyboard, KeyboardAvoidingView, Modal, Platform, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Shadows } from '../../../constants/theme';
+import { useNotificationSound } from '../../../hooks/useNotificationSound';
 import { getAdmins, getStudentNotifications, sendStudentMessage } from '../../../services/api';
 import { normalizeHtml } from '../../../utils/helpers';
 
@@ -55,6 +56,9 @@ const DEFAULT_ADMIN_CONTACTS: AdminContact[] = [
 export default function AlertsScreen() {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44, 36);
+
+  // Notification sounds: message ping for new admin messages
+  const { playMessageSound } = useNotificationSound();
 
   const [activeTab, setActiveTab] = useState<'broadcasts' | 'messages'>('broadcasts');
   const [activeSubTab, setActiveSubTab] = useState<'unread' | 'read'>('unread');
@@ -325,6 +329,8 @@ export default function AlertsScreen() {
           id: newestMessage.id,
           sender: newestMessage.adminName || 'Admin'
         });
+        // Play the message ping sound / vibrate when a new admin message arrives
+        playMessageSound();
         // Auto-dismiss the alert after 3 seconds
         setTimeout(() => setNewMessageAlert(null), 3000);
       }

@@ -26,35 +26,35 @@ export default function AdminTabLayout() {
         name="dashboard"
         options={{
           title: 'Dashboard',
-          tabBarIcon: ({ color }) => <Ionicons name="pie-chart" size={24} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="pie-chart" size={24} color={(color ?? "#000") as any} />,
         }}
       />
       <Tabs.Screen
         name="tracking"
         options={{
           title: 'Tracking',
-          tabBarIcon: ({ color }) => <Ionicons name="map" size={24} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="map" size={24} color={(color ?? "#000") as string} />,
         }}
       />
       <Tabs.Screen
         name="activity"
         options={{
           title: 'Students',
-          tabBarIcon: ({ color }) => <Ionicons name="people" size={24} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="people" size={24} color={color as any} />,
         }}
       />
       <Tabs.Screen
         name="alerts"
         options={{
           title: 'Notifications',
-          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={24} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={24} color={color as any} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: 'Settings',
-          tabBarIcon: ({ color }) => <Ionicons name="settings" size={24} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="settings" size={24} color={color as any} />,
         }}
       />
     </Tabs>

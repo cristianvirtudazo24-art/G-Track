@@ -22,6 +22,15 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
   const lat = location?.coords?.latitude ?? 10.2953;
   const lon = location?.coords?.longitude ?? 123.8955;
 
+  // Filter other students: ONLY show pins for students who are in need of help (SOS/emergency)
+  // Safe students' locations are hidden for privacy
+  const emergencyStudents = useMemo(() => {
+    return otherStudents.filter((st) => {
+      const status = String(st.sos_status || 'safe').toLowerCase().trim();
+      return status === 'help' || status === 'danger' || status === 'sos';
+    });
+  }, [otherStudents]);
+
   const htmlContent = useMemo(() => `
     <!DOCTYPE html>
     <html>
@@ -53,16 +62,15 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
           animation: pulse 2s infinite;
         }
 
-        /* Classmate / Other Student Markers */
+        /* Classmate / Other Student Markers (Emergency Only) */
         .classmate-marker {
           width: 18px;
           height: 18px;
           border-radius: 50%;
           border: 2px solid #FFFFFF;
           box-shadow: 0 0 6px rgba(0, 0, 0, 0.3);
+          background-color: #DC2626;
         }
-        .status-safe { background-color: #059669; }
-        .status-help { background-color: #DC2626; }
         
         .pulse-help {
           position: absolute;
@@ -112,18 +120,16 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
         var marker = L.marker([${lat}, ${lon}], { icon: userIcon }).addTo(map);
         marker.bindPopup("<b>Your Location</b><br>Lat: ${lat.toFixed(5)}, Lon: ${lon.toFixed(5)}");
 
-        // Render Classmate / Other Student Markers
-        var otherStudentsData = ${JSON.stringify(otherStudents)};
-        otherStudentsData.forEach(function(st) {
+        // Render Classmate / Other Student Markers ONLY for those in help/emergency state
+        var emergencyList = ${JSON.stringify(emergencyStudents)};
+        emergencyList.forEach(function(st) {
           if (st.latitude && st.longitude) {
-            var isHelp = st.sos_status === 'help';
-            var statusClass = isHelp ? 'status-help' : 'status-safe';
-            var pulseHtml = isHelp ? '<div class="pulse-help"></div>' : '';
-            var statusLabel = isHelp ? '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>' : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>';
+            var pulseHtml = '<div class="pulse-help"></div>';
+            var statusLabel = '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>';
 
             var classmateIcon = L.divIcon({
               className: 'classmate-pin-wrapper',
-              html: '<div style="position:relative;">' + pulseHtml + '<div class="classmate-marker ' + statusClass + '"></div></div>',
+              html: '<div style="position:relative;">' + pulseHtml + '<div class="classmate-marker"></div></div>',
               iconSize: [18, 18],
               iconAnchor: [9, 9]
             });
@@ -135,7 +141,7 @@ export const StudentMapView = ({ location, otherStudents = [], errorMsg }: Stude
       </script>
     </body>
     </html>
-  `, [lat, lon, otherStudents]);
+  `, [lat, lon, emergencyStudents]);
 
   if (errorMsg || !location) {
     return (

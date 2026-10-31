@@ -4,6 +4,7 @@ import { Stack } from 'expo-router';
 import * as TaskManager from 'expo-task-manager';
 import React, { useEffect, useRef, useState } from 'react';
 import { AnnouncementModal } from '../../components/AnnouncementModal';
+import { useNotificationSound } from '../../hooks/useNotificationSound';
 import { getStudentNotifications, syncStudentData, updatePushToken } from '../../services/api';
 import { registerForPushNotificationsAsync, scheduleLocalNotification, setupNotificationListeners } from '../../services/notifications';
 import { parseBroadcastMessage } from '../../utils/helpers';
@@ -103,6 +104,9 @@ export default function RootLayout() {
   const [announcement, setAnnouncement] = useState<AnnouncementPayload | null>(null);
   const lastSeenIdRef = useRef<number | null>(null);
 
+  // Load notification sounds (broadcast chime + message ping)
+  const { playBroadcastSound, playMessageSound } = useNotificationSound();
+
   useEffect(() => {
     let isMounted = true;
     const initializeNotifications = async () => {
@@ -127,10 +131,13 @@ export default function RootLayout() {
             const parsed = parseBroadcastMessage(rawMessage);
             const subject = latest.title || parsed.subject;
             const body = parsed.body;
+            // Play broadcast alert sound / vibration
+            playBroadcastSound();
             scheduleLocalNotification(
               'New Campus Announcement',
               subject,
-              { subject, body }
+              { subject, body },
+              'broadcast'
             );
             setAnnouncement({ title: 'Admin Broadcast', subject, body });
             const { DeviceEventEmitter } = require('react-native');
@@ -148,9 +155,16 @@ export default function RootLayout() {
       (notification) => {
         const { title, body, data } = notification.request.content;
         const payload = data ?? {};
+        const notifType = payload.type ?? 'broadcast';
         const parsed = parseBroadcastMessage(payload.body ?? payload.message ?? body ?? '');
         const subject = payload.subject ?? title ?? parsed.subject;
         const finalBody = payload.body ?? payload.message ?? parsed.body;
+        // Play the correct sound based on notification type
+        if (notifType === 'message') {
+          playMessageSound();
+        } else {
+          playBroadcastSound();
+        }
         if (isMounted) {
           setAnnouncement({
             title: title ?? 'Admin Broadcast',

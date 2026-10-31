@@ -19,9 +19,10 @@ export const useEmergencyRecord = () => {
       try {
         setIsRecording(true);
 
-        // Record an SOS video of up to 9 seconds.
+        // Record an SOS video of up to 15 minutes at up to 230 fps.
         let video = await cameraRef.current.recordAsync({
-          maxDuration: 9, // exactly 9 seconds
+          maxDuration: 900, // 15 minutes = 900 seconds
+
         });
 
         if (video?.uri) {

@@ -8,6 +8,7 @@ import { useLocation } from '../../hooks/useLocation';
 import { login } from '../../services/auth';
 import { TermsModal } from '../../components/TermsModal';
 import { ForgotPasswordModal } from '../../components/ForgotPasswordModal';
+import { FirstTimePasswordModal } from '../../components/FirstTimePasswordModal';
 
 const { width } = Dimensions.get('window');
 
@@ -22,6 +23,13 @@ export default function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showFirstTimePassword, setShowFirstTimePassword] = useState(false);
+  const [pendingStudentSession, setPendingStudentSession] = useState<{
+    dbId: string;
+    studentId: string;
+    name?: string;
+  } | null>(null);
+
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ identifier: boolean; password: boolean }>({
     identifier: false,
@@ -71,14 +79,41 @@ export default function LoginScreen() {
         await AsyncStorage.setItem('userRole', role);
         if (isStudent && response.user) {
           const dbId = String(response.user.id);
+          const currentStudentId = String(studentId || response.user.student_id).trim();
+
           await AsyncStorage.setItem('userDbId', dbId);
-          await AsyncStorage.setItem('studentId', studentId);
+          await AsyncStorage.setItem('studentId', currentStudentId);
           await AsyncStorage.setItem('studentProfile', JSON.stringify(response.user));
           if (response.user.email) await AsyncStorage.setItem('studentEmail', response.user.email);
           if (response.user.name) await AsyncStorage.setItem('studentName', response.user.name);
           if (response.user.gender) await AsyncStorage.setItem('studentGender', response.user.gender);
 
           await startContinuousSharing(dbId);
+
+          // Check if this student needs to change their initial password:
+          // 1. From backend server flags (must_change_password, first_login, etc.)
+          // 2. From local account state: student_pwd_configured_${currentStudentId}
+          const pwdConfiguredKey = `student_pwd_configured_${currentStudentId}`;
+          const isConfigured = await AsyncStorage.getItem(pwdConfiguredKey);
+
+          const serverForcesChange = Boolean(
+            response.user.must_change_password === true ||
+            response.user.first_login === true ||
+            response.user.is_first_login === true ||
+            response.user.password_changed === false ||
+            response.user.status === 'must_change_password'
+          );
+
+          if (serverForcesChange || isConfigured !== 'true') {
+            console.log(`🔒 First-time login for student ${currentStudentId}: prompt password change.`);
+            setPendingStudentSession({
+              dbId,
+              studentId: currentStudentId,
+              name: response.user.name || 'Student',
+            });
+            setShowFirstTimePassword(true);
+            return; // Hold here; do not navigate until password is updated!
+          }
         }
 
         // Store admin dbId for message alignment tracking
@@ -105,6 +140,16 @@ export default function LoginScreen() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleFirstTimePasswordSuccess = async () => {
+    if (pendingStudentSession) {
+      const pwdConfiguredKey = `student_pwd_configured_${pendingStudentSession.studentId}`;
+      await AsyncStorage.setItem(pwdConfiguredKey, 'true');
+    }
+    setShowFirstTimePassword(false);
+    setPendingStudentSession(null);
+    router.replace('/tabs/home');
   };
 
   const handleQuickLogin = async (quickRole: 'student' | 'admin') => {
@@ -134,6 +179,8 @@ export default function LoginScreen() {
           console.warn('Continuous sharing skipped in dev bypass:', locErr);
         }
 
+        // For dev quick login bypass, mark as configured so dev testing enters directly
+        await AsyncStorage.setItem('student_pwd_configured_2026-0001', 'true');
         router.replace('/tabs/home');
       } else {
         const mockAdmin = {
@@ -154,6 +201,8 @@ export default function LoginScreen() {
     }
   };
 
+  const isStudent = role === 'student';
+
   return (
     <ImageBackground
       source={require('../../assets/images/login_bg.png')}
@@ -161,12 +210,15 @@ export default function LoginScreen() {
       resizeMode="cover"
     >
       <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 40 : 0}
       >
-        <ScrollView contentContainerStyle={styles.scrollContainer} showsVerticalScrollIndicator={false}>
-          {/* Logo Section */}
+        <ScrollView
+          contentContainerStyle={styles.scrollContainer}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Top Logo and Header */}
           <View style={styles.header}>
             <View style={styles.logoWrapper}>
               <Image
@@ -179,94 +231,75 @@ export default function LoginScreen() {
 
           {/* Form Container */}
           <View style={styles.formContainer}>
-            <Text style={styles.welcomeText}>Welcome back</Text>
-            <Text style={styles.welcomeSubtitle}>Enter your credentials to access your account</Text>
+            <Text style={styles.welcomeText}>Welcome to G!Track</Text>
+            <Text style={styles.welcomeSubtitle}>
+              Sign in to manage your campus safety and telemetry
+            </Text>
 
-            {/* Role Tab Selector */}
+            {/* Role Selector Tabs */}
             <View style={styles.roleSelector}>
-              <TouchableOpacity 
-                style={[styles.roleButton, role === 'student' && styles.roleButtonActive]} 
+              <TouchableOpacity
+                style={[styles.roleButton, isStudent && styles.roleButtonActive]}
                 onPress={() => handleRoleChange('student')}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.roleButtonText, role === 'student' && styles.roleButtonTextActive]}>Student</Text>
+                <Text style={[styles.roleButtonText, isStudent && styles.roleButtonTextActive]}>
+                  Student
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity 
-                style={[styles.roleButton, role === 'admin' && styles.roleButtonActive]} 
+              <TouchableOpacity
+                style={[styles.roleButton, !isStudent && styles.roleButtonActive]}
                 onPress={() => handleRoleChange('admin')}
                 activeOpacity={0.8}
               >
-                <Text style={[styles.roleButtonText, role === 'admin' && styles.roleButtonTextActive]}>Admin</Text>
+                <Text style={[styles.roleButtonText, !isStudent && styles.roleButtonTextActive]}>
+                  Admin
+                </Text>
               </TouchableOpacity>
             </View>
 
-            {/* Error Banner Notice */}
-            {errorMessage ? (
+            {/* Error Banner */}
+            {errorMessage && (
               <View style={styles.errorBanner}>
-                <MaterialCommunityIcons name="alert-circle-outline" size={20} color="#DC2626" style={styles.errorBannerIcon} />
+                <MaterialCommunityIcons name="alert-circle" size={20} color="#DC2626" style={styles.errorBannerIcon} />
                 <Text style={styles.errorBannerText}>{errorMessage}</Text>
-              </View>
-            ) : null}
-
-            {/* Input fields */}
-            {role === 'admin' ? (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, fieldErrors.identifier && styles.labelError]}>Staff ID</Text>
-                <View style={[styles.inputContainer, fieldErrors.identifier && styles.inputContainerError]}>
-                  <MaterialCommunityIcons 
-                    name="shield-account-outline" 
-                    size={20} 
-                    color={fieldErrors.identifier ? '#EF4444' : '#9CA3AF'} 
-                    style={styles.inputIcon} 
-                  />
-                  <TextInput
-                    style={styles.input}
-                    value={adminId}
-                    onChangeText={(val) => {
-                      setAdminId(val);
-                      if (errorMessage || fieldErrors.identifier) clearErrors();
-                    }}
-                    placeholder="Enter your Staff ID"
-                    placeholderTextColor="#9CA3AF"
-                    autoCapitalize="none"
-                  />
-                </View>
-                {fieldErrors.identifier && (
-                  <Text style={styles.fieldErrorText}>
-                    {adminId.trim() ? 'Invalid Staff ID' : 'Staff ID is required'}
-                  </Text>
-                )}
-              </View>
-            ) : (
-              <View style={styles.inputGroup}>
-                <Text style={[styles.label, fieldErrors.identifier && styles.labelError]}>Student ID</Text>
-                <View style={[styles.inputContainer, fieldErrors.identifier && styles.inputContainerError]}>
-                  <MaterialCommunityIcons 
-                    name="card-account-details-outline" 
-                    size={20} 
-                    color={fieldErrors.identifier ? '#EF4444' : '#9CA3AF'} 
-                    style={styles.inputIcon} 
-                  />
-                  <TextInput
-                    style={styles.input}
-                    value={studentId}
-                    onChangeText={(val) => {
-                      setStudentId(val);
-                      if (errorMessage || fieldErrors.identifier) clearErrors();
-                    }}
-                    placeholder="Enter your Student ID"
-                    placeholderTextColor="#9CA3AF"
-                    autoCapitalize="characters"
-                  />
-                </View>
-                {fieldErrors.identifier && (
-                  <Text style={styles.fieldErrorText}>
-                    {studentId.trim() ? 'Invalid Student ID' : 'Student ID is required'}
-                  </Text>
-                )}
               </View>
             )}
 
+            {/* Dynamic ID Input */}
+            <View style={styles.inputGroup}>
+              <Text style={[styles.label, fieldErrors.identifier && styles.labelError]}>
+                {isStudent ? 'Student ID' : 'Staff ID'}
+              </Text>
+              <View style={[styles.inputContainer, fieldErrors.identifier && styles.inputContainerError]}>
+                <MaterialCommunityIcons 
+                  name={isStudent ? 'card-account-details-outline' : 'shield-account-outline'} 
+                  size={20} 
+                  color={fieldErrors.identifier ? '#EF4444' : '#9CA3AF'} 
+                  style={styles.inputIcon} 
+                />
+                <TextInput
+                  style={styles.input}
+                  value={isStudent ? studentId : adminId}
+                  onChangeText={(val) => {
+                    if (isStudent) setStudentId(val);
+                    else setAdminId(val);
+                    if (errorMessage || fieldErrors.identifier) clearErrors();
+                  }}
+                  placeholder={isStudent ? 'e.g. 2026-0001' : 'e.g. ADMIN001'}
+                  placeholderTextColor="#9CA3AF"
+                  autoCapitalize="characters"
+                  autoCorrect={false}
+                />
+              </View>
+              {fieldErrors.identifier && (
+                <Text style={styles.fieldErrorText}>
+                  {isStudent ? (studentId.trim() ? 'Invalid Student ID' : 'Student ID is required') : (adminId.trim() ? 'Invalid Staff ID' : 'Staff ID is required')}
+                </Text>
+              )}
+            </View>
+
+            {/* Password Input */}
             <View style={styles.inputGroup}>
               <Text style={[styles.label, fieldErrors.password && styles.labelError]}>Password</Text>
               <View style={[styles.inputContainer, fieldErrors.password && styles.inputContainerError]}>
@@ -287,6 +320,7 @@ export default function LoginScreen() {
                   placeholder="Enter your password"
                   placeholderTextColor="#9CA3AF"
                   autoCapitalize="none"
+                  autoCorrect={false}
                 />
                 <TouchableOpacity
                   style={styles.eyeIcon}
@@ -308,14 +342,14 @@ export default function LoginScreen() {
             </View>
 
             {/* Login Button */}
-            <TouchableOpacity 
-              style={[styles.button, isSubmitting && styles.buttonDisabled]} 
-              onPress={handleSignIn} 
-              activeOpacity={0.85}
+            <TouchableOpacity
+              style={[styles.button, isSubmitting && styles.buttonDisabled]}
+              onPress={handleSignIn}
               disabled={isSubmitting}
+              activeOpacity={0.8}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <ActivityIndicator color="#FFFFFF" />
               ) : (
                 <Text style={styles.buttonText}>Login</Text>
               )}
@@ -325,47 +359,47 @@ export default function LoginScreen() {
             <View style={styles.devQuickLoginContainer}>
               <View style={styles.devDivider}>
                 <View style={styles.devLine} />
-                <Text style={styles.devDividerText}>DEV QUICK BYPASS</Text>
+                <Text style={styles.devDividerText}>DEVELOPER QUICK BYPASS</Text>
                 <View style={styles.devLine} />
               </View>
               <View style={styles.devButtonsRow}>
-                <TouchableOpacity
-                  style={[styles.devButton, styles.devButtonStudent]}
+                <TouchableOpacity 
+                  style={[styles.devButton, styles.devButtonStudent]} 
                   onPress={() => handleQuickLogin('student')}
-                  activeOpacity={0.8}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="account-school" size={18} color="#1E2F97" />
+                  <MaterialCommunityIcons name="account-arrow-right" size={16} color="#1E2F97" />
                   <Text style={styles.devButtonTextStudent}>Demo Student</Text>
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[styles.devButton, styles.devButtonAdmin]}
+                <TouchableOpacity 
+                  style={[styles.devButton, styles.devButtonAdmin]} 
                   onPress={() => handleQuickLogin('admin')}
-                  activeOpacity={0.8}
+                  activeOpacity={0.75}
                 >
-                  <MaterialCommunityIcons name="shield-account" size={18} color="#059669" />
+                  <MaterialCommunityIcons name="shield-account" size={16} color="#059669" />
                   <Text style={styles.devButtonTextAdmin}>Demo Admin</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
             {/* Forgot Password Link */}
-            <TouchableOpacity 
-              style={styles.forgotButton} 
+            <TouchableOpacity
+              style={styles.forgotButton}
               onPress={() => setShowForgotPassword(true)}
               activeOpacity={0.7}
             >
               <Text style={styles.forgotText}>Forgot Password?</Text>
             </TouchableOpacity>
 
-            {/* Terms & Conditions Notice */}
+            {/* Privacy & Terms Note */}
             <TouchableOpacity 
               style={styles.termsNoticeButton} 
               onPress={() => setShowTerms(true)}
               activeOpacity={0.7}
             >
               <Text style={styles.termsNoticeText}>
-                By logging in, you agree to our{' '}
+                By signing in, you agree to our{' '}
                 <Text style={styles.termsLinkText}>Terms & Conditions</Text>
               </Text>
             </TouchableOpacity>
@@ -381,6 +415,14 @@ export default function LoginScreen() {
       <ForgotPasswordModal
         visible={showForgotPassword}
         onClose={() => setShowForgotPassword(false)}
+      />
+
+      {/* Mandatory First-Time Student Password Change Modal */}
+      <FirstTimePasswordModal
+        visible={showFirstTimePassword}
+        studentId={pendingStudentSession?.studentId || ''}
+        studentName={pendingStudentSession?.name}
+        onSuccess={handleFirstTimePasswordSuccess}
       />
     </ImageBackground>
   );

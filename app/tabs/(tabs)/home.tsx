@@ -59,6 +59,8 @@ export default function HomeScreen() {
       }
 
       // Fetch classmate locations to pin on the map
+      // NOTE: Only classmates in an emergency/help state are pinned on the map.
+      // Safe students are hidden for privacy.
       const locations = await getRecentLocations();
       if (Array.isArray(locations)) {
         const filtered = locations
@@ -66,14 +68,16 @@ export default function HomeScreen() {
             const isSelf = String(loc.student?.id) === String(session.dbId) || 
                            String(loc.student_id) === String(session.studentId) ||
                            String(loc.student?.student_id) === String(session.studentId);
-            return !isSelf;
+            const status = String(loc.sos_status || 'safe').toLowerCase().trim();
+            const isEmergency = status === 'help' || status === 'danger' || status === 'sos';
+            return !isSelf && isEmergency;
           })
           .map((loc: any) => ({
             id: loc.id || loc.student?.id || Math.random(),
             name: loc.student?.name || 'Student',
             latitude: Number(loc.latitude),
             longitude: Number(loc.longitude),
-            sos_status: loc.sos_status || 'safe',
+            sos_status: loc.sos_status || 'help',
           }));
         setOtherStudents(filtered);
       }
@@ -118,7 +122,7 @@ export default function HomeScreen() {
       });
       console.log('STAGE 1: Instant Emergency SOS Notification sent to admin!');
 
-      // 📹 STAGE 2: Record 9-second Emergency Video and send Notification #2
+      // 📹 STAGE 2: Record Emergency Video and send Notification #2
       setIsUploading(true);
       const videoUri = await startEmergencyCapture();
 
@@ -137,11 +141,11 @@ export default function HomeScreen() {
 
         if (uploadResult) {
           setVideoSent(true);
-          console.log('STAGE 2: 9-Second Emergency Video uploaded successfully!');
+          console.log('STAGE 2: Emergency Video uploaded successfully!');
 
           // Confirmation modal when video feed is fully attached
           setCustomModalTitle('Emergency Video Attached!');
-          setCustomModalSub('Your 9-second live emergency video feed has been uploaded successfully for campus administrators.');
+          setCustomModalSub('Your live emergency video feed has been uploaded successfully for campus administrators.');
           setSuccessVisible(true);
         } else {
           console.warn('Video upload failed - Stage 1 alert remains active');

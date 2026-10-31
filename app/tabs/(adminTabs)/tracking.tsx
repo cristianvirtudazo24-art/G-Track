@@ -40,20 +40,36 @@ export default function AdminTrackingScreen() {
     ? locations
     : locations.filter(loc => String(loc.student?.class) === String(selectedClass));
 
-  // Count status stats
-  const safeCount = locations.filter(loc => !loc.sos_status || loc.sos_status === 'safe').length;
-  const helpCount = locations.filter(loc => loc.sos_status === 'help' || loc.sos_status === 'danger' || loc.sos_status === 'sos').length;
+  // Count status stats across all students in filter
+  const safeCount = filteredLocations.filter(loc => !loc.sos_status || loc.sos_status === 'safe').length;
+  const helpCount = filteredLocations.filter(loc => loc.sos_status === 'help' || loc.sos_status === 'danger' || loc.sos_status === 'sos').length;
 
-  const centerLat = 10.2952207;
-  const centerLon = 123.8955044;
+  // IMPORTANT: Only students in "help" / "emergency" / "sos" state are shown on the map.
+  // Students in "safe" mode have their location pins hidden for privacy.
+  const emergencyLocations = useMemo(() => {
+    return filteredLocations.filter((loc) => {
+      const status = String(loc.sos_status || 'safe').toLowerCase().trim();
+      return status === 'help' || status === 'danger' || status === 'sos';
+    });
+  }, [filteredLocations]);
 
-  // Render Leaflet OpenStreetMap HTML content with pulsing pins
+  const defaultCenterLat = 10.2952207;
+  const defaultCenterLon = 123.8955044;
+
+  const centerLat = emergencyLocations.length > 0 && emergencyLocations[0].latitude
+    ? Number(emergencyLocations[0].latitude)
+    : defaultCenterLat;
+  const centerLon = emergencyLocations.length > 0 && emergencyLocations[0].longitude
+    ? Number(emergencyLocations[0].longitude)
+    : defaultCenterLon;
+
+  // Render Leaflet OpenStreetMap HTML content with pulsing pins ONLY for students needing help
   const htmlContent = useMemo(() => {
-    const studentPins = filteredLocations.map((loc) => {
+    const studentPins = emergencyLocations.map((loc) => {
       const studentInfo = loc.student || {};
-      const status = String(loc.sos_status || 'safe').toLowerCase();
-      const lat = Number(loc.latitude) || centerLat;
-      const lon = Number(loc.longitude) || centerLon;
+      const status = String(loc.sos_status || 'help').toLowerCase();
+      const lat = Number(loc.latitude) || defaultCenterLat;
+      const lon = Number(loc.longitude) || defaultCenterLon;
       const name = studentInfo.name || 'Student';
       const studentClass = studentInfo.class || 'N/A';
       return { id: loc.id, name, studentClass, status, lat, lon };
@@ -82,10 +98,8 @@ export default function AdminTrackingScreen() {
             border-radius: 50%;
             border: 3px solid #FFFFFF;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+            background-color: #DC2626;
           }
-          
-          .status-safe { background-color: #059669; }
-          .status-help { background-color: #DC2626; }
 
           .pulse-help {
             position: absolute;
@@ -130,18 +144,12 @@ export default function AdminTrackingScreen() {
           var pins = ${JSON.stringify(studentPins)};
           
           pins.forEach(function(st) {
-            var isHelp = st.status === 'help' || st.status === 'danger' || st.status === 'sos';
-
-            var statusClass = isHelp ? 'status-help' : 'status-safe';
-            var pulseHtml = isHelp ? '<div class="pulse-help"></div>' : '';
-            
-            var statusTag = isHelp 
-              ? '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>' 
-              : '<span style="color:#059669;font-weight:bold;">🟢 Safe</span>';
+            var pulseHtml = '<div class="pulse-help"></div>';
+            var statusTag = '<span style="color:#DC2626;font-weight:bold;">🚨 SOS Emergency</span>';
 
             var customIcon = L.divIcon({
               className: 'custom-pin-container',
-              html: '<div class="student-marker-wrapper">' + pulseHtml + '<div class="marker-circle ' + statusClass + '"></div></div>',
+              html: '<div class="student-marker-wrapper">' + pulseHtml + '<div class="marker-circle"></div></div>',
               iconSize: [22, 22],
               iconAnchor: [11, 11]
             });
@@ -157,7 +165,7 @@ export default function AdminTrackingScreen() {
       </body>
       </html>
     `;
-  }, [filteredLocations]);
+  }, [emergencyLocations, centerLat, centerLon]);
 
   if (loading) {
     return (
@@ -202,7 +210,7 @@ export default function AdminTrackingScreen() {
               <MaterialCommunityIcons name="shield-check" size={18} color="#059669" />
             </View>
             <Text style={styles.metricVal}>{safeCount}</Text>
-            <Text style={styles.metricLabel}>Safe</Text>
+            <Text style={styles.metricLabel}>Safe (Hidden)</Text>
           </View>
 
           <View style={[styles.metricCard, styles.helpCard]}>
@@ -210,7 +218,7 @@ export default function AdminTrackingScreen() {
               <MaterialCommunityIcons name="alert-circle" size={18} color="#DC2626" />
             </View>
             <Text style={[styles.metricVal, { color: '#DC2626' }]}>{helpCount}</Text>
-            <Text style={[styles.metricLabel, { color: '#DC2626' }]}>Emergency</Text>
+            <Text style={[styles.metricLabel, { color: '#DC2626' }]}>Emergency (Pinned)</Text>
           </View>
         </View>
 
@@ -235,8 +243,30 @@ export default function AdminTrackingScreen() {
         {/* Main Map Card */}
         <View style={styles.mapCard}>
           <View style={styles.mapHeader}>
-            <Text style={styles.mapTitle}>OpenStreetMap Tracking</Text>
-            <Text style={styles.mapMeta}>{filteredLocations.length} student pins</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.mapTitle}>Emergency Location Map</Text>
+              <Text style={styles.mapMeta}>
+                {emergencyLocations.length > 0
+                  ? `🚨 ${emergencyLocations.length} active emergency pin${emergencyLocations.length > 1 ? 's' : ''}`
+                  : '🟢 All students are Safe (pins hidden)'}
+              </Text>
+            </View>
+            <View style={[
+              styles.privacyBadge,
+              emergencyLocations.length > 0 ? styles.badgeHelp : styles.badgeSafe
+            ]}>
+              <MaterialCommunityIcons
+                name={emergencyLocations.length > 0 ? "alert-circle" : "shield-check"}
+                size={14}
+                color={emergencyLocations.length > 0 ? "#DC2626" : "#059669"}
+              />
+              <Text style={[
+                styles.privacyBadgeText,
+                { color: emergencyLocations.length > 0 ? '#DC2626' : '#059669' }
+              ]}>
+                {emergencyLocations.length > 0 ? 'SOS Active' : 'Safe Mode'}
+              </Text>
+            </View>
           </View>
 
           {/* Leaflet OpenStreetMap Container */}
@@ -262,12 +292,12 @@ export default function AdminTrackingScreen() {
 
           <View style={styles.legendContainer}>
             <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#059669' }]} />
-              <Text style={styles.legendLabel}>Safe</Text>
+              <View style={[styles.legendColor, { backgroundColor: '#DC2626' }]} />
+              <Text style={styles.legendLabel}>Active Emergency Pin</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#DC2626' }]} />
-              <Text style={styles.legendLabel}>Emergency</Text>
+              <MaterialCommunityIcons name="shield-lock-outline" size={15} color="#059669" />
+              <Text style={styles.legendLabel}>Safe Students Hidden for Privacy</Text>
             </View>
           </View>
         </View>
@@ -374,7 +404,25 @@ const styles = StyleSheet.create({
   },
   mapHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   mapTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  mapMeta: { fontSize: 12, color: '#9CA3AF' },
+  mapMeta: { fontSize: 12, color: '#6B7280', marginTop: 2 },
+  privacyBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+  },
+  badgeSafe: {
+    backgroundColor: '#DCFCE7',
+  },
+  badgeHelp: {
+    backgroundColor: '#FEE2E2',
+  },
+  privacyBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
   mapContainer: { width: '100%', height: 280, borderRadius: 18, overflow: 'hidden', backgroundColor: '#F8FAFC' },
   webMap: { width: '100%', height: '100%', backgroundColor: '#F8FAFC' },
   loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FF' },
@@ -405,5 +453,3 @@ const styles = StyleSheet.create({
     color: '#6B7280'
   },
 });
-
-
