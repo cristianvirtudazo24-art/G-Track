@@ -9,45 +9,57 @@ export default function TabLayout() {
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: '#1E2F97', 
-        tabBarInactiveTintColor: '#9CA3AF',
+        tabBarActiveTintColor: '#4F46E5',
+        tabBarInactiveTintColor: '#94A3B8',
         headerShown: false,
+        tabBarLabelStyle: {
+          fontSize: 11,
+          fontWeight: '700',
+        },
         tabBarStyle: {
-          height: 58 + bottomInset,
+          height: 60 + bottomInset,
           paddingBottom: bottomInset > 0 ? bottomInset : 8,
           paddingTop: 6,
           backgroundColor: '#FFFFFF',
           borderTopWidth: 1,
-          borderTopColor: '#E5E7EB',
+          borderTopColor: '#E2E8F0',
         },
       }}
     >
       <Tabs.Screen
         name="home"
         options={{
-          title: 'Home',
-          tabBarIcon: ({ color }) => <Ionicons name="home" size={24} color={(color ?? "#000") as any} />,
+          title: 'Safety Hub',
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="shield-checkmark" size={22} color={(color ?? '#000') as any} />
+          ),
         }}
       />
       <Tabs.Screen
         name="alerts"
         options={{
           title: 'Alerts',
-          tabBarIcon: ({ color }) => <Ionicons name="notifications" size={24} color={(color ?? "#000") as any} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="notifications" size={22} color={(color ?? '#000') as any} />
+          ),
         }}
       />
       <Tabs.Screen
         name="timeline"
         options={{
           title: 'Timeline',
-          tabBarIcon: ({ color }) => <Ionicons name="time" size={24} color={(color ?? "#000") as any} />,
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="time" size={22} color={(color ?? '#000') as any} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
-          title: 'Profile',
-          tabBarIcon: ({ color }) => <Ionicons name="person" size={24} color={(color ?? "#000") as any} />,
+          title: 'ID & Profile',
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="person" size={22} color={(color ?? '#000') as any} />
+          ),
         }}
       />
     </Tabs>

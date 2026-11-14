@@ -4,17 +4,45 @@ import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { API_BASE_URL } from '../constants/Network';
 
 interface SOSVideoPlayerProps {
-  notificationId: string | number;
+  notificationId?: string | number;
+  studentId?: string | number;
+  initialVideoUrl?: string | null;
 }
 
-const SOSVideoPlayer = ({ notificationId }: SOSVideoPlayerProps) => {
-  const [videoUrl, setVideoUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const normalizeStreamUrl = (rawUrl?: string | null): string | null => {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('file://')) {
+    return trimmed;
+  }
+  const baseHost = API_BASE_URL.replace(/\/api\/?$/, '');
+  const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+  return `${baseHost}${cleanPath}`;
+};
 
-  const player = useVideoPlayer(videoUrl || '', (p) => {
+const ActiveVideoStream = ({ streamUrl }: { streamUrl: string }) => {
+  const player = useVideoPlayer(streamUrl, (p) => {
     p.loop = true;
+    p.play();
   });
+
+  return (
+    <View style={styles.container}>
+      <VideoView
+        style={styles.video}
+        player={player}
+        contentFit="contain"
+        {...({ allowsFullscreen: true, allowsPictureInPicture: true } as any)}
+      />
+    </View>
+  );
+};
+
+const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideoPlayerProps) => {
+  const [videoUrl, setVideoUrl] = useState<string | null>(normalizeStreamUrl(initialVideoUrl));
+  const [loading, setLoading] = useState(!normalizeStreamUrl(initialVideoUrl));
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -22,34 +50,63 @@ const SOSVideoPlayer = ({ notificationId }: SOSVideoPlayerProps) => {
       try {
         setLoading(true);
         setError(null);
-        
-        // Call the new simple backend endpoint to fetch the clean video URL
-        const videoEndpoint = `${API_BASE_URL}/notification/${notificationId}/video`;
-        console.log(`🎥 Fetching video URL from: ${videoEndpoint}`);
-        
-        const response = await fetch(videoEndpoint, {
-          headers: {
-            'Accept': 'application/json',
-          }
-        });
-        
-        if (!response.ok) {
-          throw new Error(`HTTP error ${response.status}`);
+
+        let resolved: string | null = null;
+
+        // 1. Fetch alert's video URL from GET /api/notification/{id}/video
+        if (notificationId !== undefined && notificationId !== null && notificationId !== '') {
+          try {
+            const videoEndpoint = `${API_BASE_URL}/notification/${notificationId}/video`;
+            console.log(`🎥 Fetching video URL from: ${videoEndpoint}`);
+            const response = await fetch(videoEndpoint, {
+              headers: { Accept: 'application/json' },
+            });
+            if (response.ok) {
+              const data = await response.json();
+              const raw =
+                data?.video_url ||
+                data?.url ||
+                data?.data?.video_url ||
+                data?.data?.url ||
+                null;
+              resolved = normalizeStreamUrl(raw);
+            }
+          } catch {}
         }
-        
-        const data = await response.json();
-        
+
+        // 2. Fallback: Fetch student's latest video from GET /api/student/{student_id}/latest-video
+        if (!resolved && studentId !== undefined && studentId !== null && studentId !== '') {
+          try {
+            const latestEndpoint = `${API_BASE_URL}/student/${studentId}/latest-video`;
+            console.log(`🎥 Fetching latest student video from: ${latestEndpoint}`);
+            const response = await fetch(latestEndpoint, {
+              headers: { Accept: 'application/json' },
+            });
+            if (response.ok) {
+              const data = await response.json();
+              const raw =
+                data?.video_url ||
+                data?.url ||
+                data?.data?.video_url ||
+                data?.data?.url ||
+                null;
+              resolved = normalizeStreamUrl(raw);
+            }
+          } catch {}
+        }
+
+        // 3. Fallback to initialVideoUrl if already resolved by getSosAlerts()
+        if (!resolved && initialVideoUrl) {
+          resolved = normalizeStreamUrl(initialVideoUrl);
+        }
+
         if (isMounted) {
-          if (data.success && data.video_url) {
-            setVideoUrl(data.video_url);
-          } else {
-            setVideoUrl(null);
-          }
+          setVideoUrl(resolved);
         }
       } catch (err: any) {
-        console.error("Error fetching video URL:", err);
+        console.error('Error fetching video URL:', err);
         if (isMounted) {
-          setError(err.message || "Failed to load video URL");
+          setError(err.message || 'Failed to load video URL');
         }
       } finally {
         if (isMounted) {
@@ -63,7 +120,7 @@ const SOSVideoPlayer = ({ notificationId }: SOSVideoPlayerProps) => {
     return () => {
       isMounted = false;
     };
-  }, [notificationId]);
+  }, [notificationId, studentId, initialVideoUrl]);
 
   if (loading) {
     return (
@@ -79,22 +136,13 @@ const SOSVideoPlayer = ({ notificationId }: SOSVideoPlayerProps) => {
       <View style={styles.noVideoContainer}>
         <Text style={styles.noVideoText}>No Video Feed Available</Text>
         <Text style={styles.noVideoSubtext}>
-          {error ? `Connection error (${error})` : 'Student device has not uploaded video data'}
+          {error ? `Connection error (${error})` : 'Student device has not uploaded video data yet'}
         </Text>
       </View>
     );
   }
 
-  return (
-    <View style={styles.container}>
-      <VideoView
-        style={styles.video}
-        player={player}
-        contentFit="contain"
-        {...({ allowsFullscreen: true, allowsPictureInPicture: true } as any)}
-      />
-    </View>
-  );
+  return <ActiveVideoStream streamUrl={videoUrl} />;
 };
 
 const styles = StyleSheet.create({

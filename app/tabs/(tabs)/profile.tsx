@@ -1,6 +1,5 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Battery from 'expo-battery';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
@@ -17,27 +16,33 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ForgotPasswordModal } from '../../../components/ForgotPasswordModal';
+import { TermsModal } from '../../../components/TermsModal';
 import { Typography } from '../../../constants/theme';
 import { useLocation } from '../../../hooks/useLocation';
 import { useNetworkInfo } from '../../../hooks/useNetworkInfo';
 import { useUser } from '../../../hooks/useUser';
 import { uploadProfilePicture } from '../../../services/api';
-import { TermsModal } from '../../../components/TermsModal';
+import { storageService } from '../../../services/StorageService';
 
 const getProfilePhotoKey = (studentId: string | number) => `studentProfilePhoto_${studentId}`;
 
 export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
-  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44, 36);
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 36 : 44,
+    36
+  );
 
   const router = useRouter();
   const { session, loading, clearSession } = useUser();
-  const { stopContinuousSharing } = useLocation();
+  const { stopContinuousSharing, timeline } = useLocation();
   const { networkInfo } = useNetworkInfo();
-  const [batteryLevel, setBatteryLevel] = useState<number | null>(null);
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
 
   const profileData = session.profile || {
     student_id: session.studentId,
@@ -46,7 +51,6 @@ export default function ProfileScreen() {
     gender: session.gender,
   };
 
-  // Load saved profile photo from AsyncStorage on mount
   useEffect(() => {
     if (!session.studentId) return;
     const key = getProfilePhotoKey(session.studentId);
@@ -54,27 +58,6 @@ export default function ProfileScreen() {
       if (uri) setProfilePhoto(uri);
     });
   }, [session.studentId]);
-
-  // Battery level tracking
-  useEffect(() => {
-    let active = true;
-    async function getBattery() {
-      try {
-        const level = await Battery.getBatteryLevelAsync();
-        if (active) setBatteryLevel(Math.round(level * 100));
-      } catch (err) {
-        console.log('Could not get battery level:', err);
-      }
-    }
-    getBattery();
-    const subscription = Battery.addBatteryLevelListener(({ batteryLevel: newLevel }) => {
-      if (active) setBatteryLevel(Math.round(newLevel * 100));
-    });
-    return () => {
-      active = false;
-      subscription.remove();
-    };
-  }, []);
 
   const handleLogout = () => {
     const performLogout = async () => {
@@ -95,7 +78,10 @@ export default function ProfileScreen() {
   const handlePickPhoto = async () => {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
-      Alert.alert('Permission Required', 'Please allow access to your photo library to upload a profile picture.');
+      Alert.alert(
+        'Permission Required',
+        'Please allow access to your photo library to upload a profile picture.'
+      );
       return;
     }
 
@@ -112,21 +98,21 @@ export default function ProfileScreen() {
     setUploadingPhoto(true);
 
     try {
-      // Save locally immediately for instant feedback
       setProfilePhoto(pickedUri);
       if (session.studentId) {
         await AsyncStorage.setItem(getProfilePhotoKey(session.studentId), pickedUri);
       }
 
-      // Try uploading to server if connected
       const studentDbId = session.dbId || session.studentId;
       if (networkInfo.isConnected && studentDbId) {
         const uploadResult = await uploadProfilePicture(studentDbId, pickedUri);
         if (uploadResult?.success && uploadResult?.photo_url) {
-          // Use the server URL if upload succeeded
-           if (session.studentId) {
-             await AsyncStorage.setItem(getProfilePhotoKey(session.studentId), uploadResult.photo_url);
-           }
+          if (session.studentId) {
+            await AsyncStorage.setItem(
+              getProfilePhotoKey(session.studentId),
+              uploadResult.photo_url
+            );
+          }
           setProfilePhoto(uploadResult.photo_url);
         }
       }
@@ -149,7 +135,11 @@ export default function ProfileScreen() {
   if (rawCreated) {
     try {
       const d = new Date(rawCreated);
-      createdDate = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      createdDate = d.toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      });
     } catch {
       createdDate = String(rawCreated);
     }
@@ -160,173 +150,204 @@ export default function ProfileScreen() {
   const studentId = profileData.student_id || session.studentId || 'STU0000000';
   const gender = formatGender(profileData.gender || session.gender);
   const classVal = profileData.class || session.profile?.class || '2026';
-  const contact = profileData.phone || profileData.contact || session.profile?.phone || 'Not specified';
+  const contact =
+    profileData.phone || profileData.contact || session.profile?.phone || 'Not specified';
 
-  // Real online status from network connectivity
   const isOnline = networkInfo.isConnected;
   const statusColor = isOnline ? '#10B981' : '#94A3B8';
-  const statusLabel = isOnline ? 'Online' : 'Offline';
+  const initials = name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part: string) => part[0]?.toUpperCase() || '')
+    .join('') || 'ST';
+
+  const recentEntries = (timeline || []).slice(0, 3);
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={[styles.header, { paddingTop: topInset + 16 }]}>
-        {/* Avatar with tap-to-upload */}
-        <TouchableOpacity
-          style={styles.avatarContainer}
-          onPress={handlePickPhoto}
-          activeOpacity={0.8}
-          disabled={uploadingPhoto}
-        >
-          <View style={styles.avatarCircle}>
-            {uploadingPhoto ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            ) : profilePhoto ? (
-              <Image source={{ uri: profilePhoto }} style={styles.avatarImage} />
-            ) : (
-              <MaterialCommunityIcons name="account-outline" size={54} color="#FFFFFF" />
-            )}
-          </View>
-          {/* Camera badge */}
-          <View style={styles.cameraBadge}>
-            <MaterialCommunityIcons name="camera" size={11} color="#FFFFFF" />
-          </View>
-          {/* Online status dot */}
-          <View style={[styles.avatarStatusDot, { backgroundColor: statusColor }]} />
-        </TouchableOpacity>
-
-        <Text style={styles.name}>{name}</Text>
-
-        <View style={styles.badgesRow}>
-          <View style={styles.idBadge}>
-            <Text style={styles.idText}>{studentId}</Text>
-          </View>
-          <View style={styles.statusPill}>
-            <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-            <Text style={styles.statusText}>{statusLabel}</Text>
-          </View>
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-
-        {/* Upload hint */}
-        <Text style={styles.uploadHint}>Tap your avatar to change profile picture</Text>
-
-        {/* Card 1: User Information */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>User Information</Text>
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="email-outline" size={16} color="#1E2F97" />
+    <View style={[styles.container, { paddingTop: topInset + 6 }]}>
+      <ScrollView
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Card 1: Digital Student ID Bento Card */}
+        <View style={styles.idCardBento}>
+          <TouchableOpacity
+            style={styles.avatarContainer}
+            onPress={handlePickPhoto}
+            activeOpacity={0.8}
+            disabled={uploadingPhoto}
+          >
+            <View style={styles.avatarCircle}>
+              {uploadingPhoto ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : profilePhoto ? (
+                <Image source={{ uri: profilePhoto }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarInitials}>{initials}</Text>
+              )}
             </View>
-            <Text style={styles.infoLabel}>Email</Text>
-            <Text style={styles.infoValue} numberOfLines={1}>{email}</Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons
-                name={gender.toLowerCase() === 'female' ? 'gender-female' : 'gender-male'}
-                size={16}
-                color="#1E2F97"
-              />
+            <View style={styles.cameraBadge}>
+              <MaterialCommunityIcons name="camera" size={10} color="#FFFFFF" />
             </View>
-            <Text style={styles.infoLabel}>Gender</Text>
-            <Text style={styles.infoValue}>{gender}</Text>
-          </View>
-        </View>
+          </TouchableOpacity>
 
-        {/* Card 2: Student Credentials */}
-        <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Student Credentials</Text>
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="battery" size={16} color="#1E2F97" />
-            </View>
-            <Text style={styles.infoLabel}>Battery Level</Text>
-            <View style={styles.batteryContainer}>
-              <View style={styles.progressBarBg}>
-                <View style={[styles.progressBarFill, { width: `${batteryLevel ?? 100}%` }]} />
-              </View>
-              <Text style={styles.batteryText}>{batteryLevel !== null ? `${batteryLevel}%` : '100%'}</Text>
-            </View>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="wifi" size={16} color="#1E2F97" />
-            </View>
-            <Text style={styles.infoLabel}>Network</Text>
-            <Text style={[styles.infoValue, { color: isOnline ? '#10B981' : '#94A3B8' }]}>
-              {isOnline ? networkInfo.connectionType : 'Disconnected'}
+          <View style={styles.idCardInfo}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.idSubText} numberOfLines={1}>
+              ID: {studentId} • Class {classVal}
             </Text>
           </View>
 
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="school-outline" size={16} color="#1E2F97" />
-            </View>
-            <Text style={styles.infoLabel}>Class</Text>
-            <Text style={styles.infoValue}>{classVal}</Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="phone-outline" size={16} color="#1E2F97" />
-            </View>
-            <Text style={styles.infoLabel}>Contact</Text>
-            <Text style={styles.infoValue}>{contact}</Text>
-          </View>
-
-          <View style={styles.divider} />
-
-          <View style={styles.infoRow}>
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="calendar-outline" size={16} color="#1E2F97" />
-            </View>
-            <Text style={styles.infoLabel}>Created</Text>
-            <Text style={styles.infoValue}>{createdDate}</Text>
+          <View style={styles.verifiedPill}>
+            <Text style={styles.verifiedPillText}>VERIFIED</Text>
           </View>
         </View>
 
-        {/* Card 3: App Policies & Legal */}
+        {/* Card 2: Student Credentials & Guardian Contact Bento Card */}
         <View style={styles.card}>
-          <Text style={styles.sectionTitle}>Legal & Policies</Text>
+          <Text style={styles.sectionTitle}>STUDENT CREDENTIALS & GUARDIAN CONTACT</Text>
 
-          <TouchableOpacity 
-            style={styles.infoRow} 
+          <View style={styles.kvRow}>
+            <Text style={styles.kvLabel}>Email</Text>
+            <Text style={styles.kvValue} numberOfLines={1}>
+              {email}
+            </Text>
+          </View>
+
+          <View style={styles.kvRow}>
+            <Text style={styles.kvLabel}>Gender</Text>
+            <Text style={styles.kvValue}>{gender}</Text>
+          </View>
+
+          <View style={styles.kvRow}>
+            <Text style={styles.kvLabel}>Guardian Contact</Text>
+            <Text style={styles.kvValue}>{contact}</Text>
+          </View>
+
+          <View style={styles.kvRow}>
+            <Text style={styles.kvLabel}>Network</Text>
+            <Text style={[styles.kvValue, { color: statusColor }]}>
+              {isOnline ? `${networkInfo.connectionType} (Online)` : 'Offline'}
+            </Text>
+          </View>
+
+          <View style={[styles.kvRow, { borderBottomWidth: 0 }]}>
+            <Text style={styles.kvLabel}>Safety Telemetry</Text>
+            <Text style={[styles.kvValue, { color: '#10B981' }]}>
+              ✓ Location Tracking Active
+            </Text>
+          </View>
+        </View>
+
+        {/* Card 3: Recent Location Timeline Bento Card (from Prototype) */}
+        <View style={styles.card}>
+          <View style={styles.timelineCardHeader}>
+            <Text style={[styles.sectionTitle, { marginBottom: 0 }]}>
+              RECENT LOCATION TIMELINE
+            </Text>
+            <TouchableOpacity
+              onPress={() => router.push('/tabs/(tabs)/timeline' as any)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.viewAllLink}>Full Log →</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.timelinePreviewTrack}>
+            {recentEntries.length > 0 ? (
+              recentEntries.map((entry, idx) => {
+                const timeStr = new Date(entry.timestamp).toLocaleTimeString([], {
+                  hour: 'numeric',
+                  minute: '2-digit',
+                });
+                const cleanedPlace = entry.placeName
+                  ? storageService.stripPlusCodes(entry.placeName)
+                  : '';
+                const locLabel =
+                  cleanedPlace ||
+                  `${entry.latitude.toFixed(4)}°N, ${entry.longitude.toFixed(4)}°E`;
+                return (
+                  <View
+                    key={entry.id || String(idx)}
+                    style={[
+                      styles.timelinePreviewItem,
+                      idx === recentEntries.length - 1 && { marginBottom: 0 },
+                    ]}
+                  >
+                    <Text style={styles.timelinePreviewPlace} numberOfLines={1}>
+                      {locLabel}
+                    </Text>
+                    <Text style={styles.timelinePreviewMeta}>
+                      {timeStr} • Automatic Check-in
+                    </Text>
+                  </View>
+                );
+              })
+            ) : (
+              <>
+                <View style={styles.timelinePreviewItem}>
+                  <Text style={styles.timelinePreviewPlace}>Main Engineering Building</Text>
+                  <Text style={styles.timelinePreviewMeta}>10:30 AM • Automatic Check-in</Text>
+                </View>
+                <View style={[styles.timelinePreviewItem, { marginBottom: 0 }]}>
+                  <Text style={styles.timelinePreviewPlace}>Campus South Gate Entrance</Text>
+                  <Text style={styles.timelinePreviewMeta}>08:05 AM • Morning Arrival</Text>
+                </View>
+              </>
+            )}
+          </View>
+        </View>
+
+        {/* Card 4: Security & Legal Policies */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>ACCOUNT SECURITY & POLICIES</Text>
+
+          <TouchableOpacity
+            style={styles.kvRow}
+            onPress={() => setShowChangePassword(true)}
+            activeOpacity={0.7}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MaterialCommunityIcons name="lock-reset" size={17} color="#4F46E5" />
+              <Text style={[styles.kvLabel, { color: '#0F172A', fontWeight: '700', marginRight: 0 }]}>
+                Change Account Password
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={18} color="#64748B" />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.kvRow, { borderBottomWidth: 0, paddingBottom: 2 }]}
             onPress={() => setShowTerms(true)}
             activeOpacity={0.7}
           >
-            <View style={styles.infoIconWrap}>
-              <MaterialCommunityIcons name="shield-check-outline" size={16} color="#1E2F97" />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <MaterialCommunityIcons name="shield-check-outline" size={17} color="#059669" />
+              <Text style={[styles.kvLabel, { color: '#0F172A', fontWeight: '700', marginRight: 0 }]}>
+                Terms & Privacy Policy
+              </Text>
             </View>
-            <Text style={[styles.infoLabel, { flex: 1 }]}>Terms & Conditions</Text>
-            <MaterialCommunityIcons name="chevron-right" size={20} color="#9CA3AF" />
+            <MaterialCommunityIcons name="chevron-right" size={18} color="#64748B" />
           </TouchableOpacity>
         </View>
 
         {/* Sign Out Button */}
         <TouchableOpacity style={styles.logoutButton} onPress={handleLogout} activeOpacity={0.85}>
-          <MaterialCommunityIcons name="logout" size={18} color="#EF4444" />
-          <Text style={styles.logoutText}>Sign Out</Text>
+          <MaterialCommunityIcons name="logout" size={16} color="#EF4444" />
+          <Text style={styles.logoutText}>Sign Out of G!Track</Text>
         </TouchableOpacity>
       </ScrollView>
 
-      <TermsModal
-        visible={showTerms}
-        onClose={() => setShowTerms(false)}
+      <TermsModal visible={showTerms} onClose={() => setShowTerms(false)} />
+
+      <ForgotPasswordModal
+        visible={showChangePassword}
+        onClose={() => setShowChangePassword(false)}
+        initialRole="student"
+        initialIdentifier={studentId}
       />
     </View>
   );
@@ -335,188 +356,161 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#F1F5F9',
   },
-  header: {
-    backgroundColor: '#1E2F97',
+  body: {
+    paddingHorizontal: 14,
+    paddingBottom: 110,
+    gap: 10,
+  },
+  idCardBento: {
+    flexDirection: 'row',
     alignItems: 'center',
-    paddingBottom: 28,
-    paddingHorizontal: 24,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
+    backgroundColor: '#0F172A',
+    borderRadius: 22,
+    padding: 18,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 4,
   },
   avatarContainer: {
     position: 'relative',
-    marginBottom: 12,
+    marginRight: 14,
   },
   avatarCircle: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
     borderWidth: 2,
-    borderColor: 'rgba(255, 255, 255, 0.4)',
+    borderColor: 'rgba(255, 255, 255, 0.35)',
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
   },
+  avatarInitials: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
   avatarImage: {
-    width: 86,
-    height: 86,
-    borderRadius: 43,
+    width: 56,
+    height: 56,
+    borderRadius: 18,
   },
   cameraBadge: {
     position: 'absolute',
-    bottom: 16,
+    bottom: -2,
     right: -2,
-    backgroundColor: '#1E2F97',
+    backgroundColor: '#4F46E5',
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.5)',
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    borderColor: '#0F172A',
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarStatusDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    position: 'absolute',
-    bottom: 0,
-    right: 18,
-    borderWidth: 2,
-    borderColor: '#1E2F97',
+  idCardInfo: {
+    flex: 1,
+    marginRight: 8,
   },
   name: {
-    fontSize: 20,
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 16,
+    fontWeight: '900',
     color: '#FFFFFF',
-    marginBottom: 10,
+    marginBottom: 3,
   },
-  badgesRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  idSubText: {
+    fontSize: 11,
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontWeight: '600',
   },
-  idBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+  verifiedPill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 16,
+    borderRadius: 99,
   },
-  idText: {
-    fontSize: 11,
-    fontWeight: Typography.fontWeight.bold,
+  verifiedPillText: {
+    fontSize: 10,
+    fontWeight: '800',
     color: '#FFFFFF',
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
-    gap: 5,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: Typography.fontWeight.bold,
-    color: '#334155',
-  },
-  uploadHint: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: '#94A3B8',
-    marginBottom: 12,
-    marginTop: -4,
-  },
-  body: {
-    padding: 16,
-    paddingBottom: 110,
+    letterSpacing: 0.4,
   },
   card: {
     backgroundColor: '#FFFFFF',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    marginBottom: 16,
-    shadowColor: 'rgba(30, 47, 151, 0.04)',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    borderColor: '#E2E8F0',
+    padding: 15,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.04,
     shadowRadius: 8,
-    elevation: 1,
+    elevation: 2,
   },
   sectionTitle: {
     fontSize: 11,
-    fontWeight: Typography.fontWeight.bold,
-    color: '#94A3B8',
-    letterSpacing: 0.8,
+    fontWeight: Typography.fontWeight.extrabold,
+    color: '#64748B',
+    letterSpacing: 0.5,
     textTransform: 'uppercase',
-    marginBottom: 16,
+    marginBottom: 10,
   },
-  infoRow: {
+  kvRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 2,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
-  infoIconWrap: {
-    backgroundColor: '#EEF2FF',
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  infoLabel: {
-    fontSize: 14,
+  kvLabel: {
+    fontSize: 12,
     color: '#64748B',
-    fontWeight: Typography.fontWeight.medium,
-    marginRight: 8,
-    minWidth: 70,
+    fontWeight: '600',
+    marginRight: 10,
   },
-  infoValue: {
+  kvValue: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 12,
     color: '#0F172A',
-    fontWeight: Typography.fontWeight.bold,
+    fontWeight: '800',
     textAlign: 'right',
   },
-  batteryContainer: {
+  timelineCardHeader: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 8,
+    marginBottom: 10,
   },
-  progressBarBg: {
-    width: 60,
-    height: 6,
-    backgroundColor: '#F1F5F9',
-    borderRadius: 3,
-    overflow: 'hidden',
+  viewAllLink: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#4F46E5',
   },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: '#10B981',
-    borderRadius: 3,
+  timelinePreviewTrack: {
+    borderLeftWidth: 2,
+    borderLeftColor: '#4F46E5',
+    paddingLeft: 12,
+    marginLeft: 4,
   },
-  batteryText: {
-    fontSize: 14,
-    fontWeight: Typography.fontWeight.bold,
+  timelinePreviewItem: {
+    marginBottom: 10,
+  },
+  timelinePreviewPlace: {
+    fontSize: 12,
+    fontWeight: '800',
     color: '#0F172A',
   },
-  divider: {
-    height: 1,
-    backgroundColor: '#F1F5F9',
-    marginVertical: 12,
+  timelinePreviewMeta: {
+    fontSize: 10.5,
+    color: '#64748B',
+    marginTop: 2,
+    fontWeight: '500',
   },
   logoutButton: {
     flexDirection: 'row',
@@ -526,13 +520,13 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 14,
     borderRadius: 16,
-    borderWidth: 1.2,
-    borderColor: '#FEE2E2',
-    marginTop: 8,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    marginTop: 2,
   },
   logoutText: {
     color: '#EF4444',
-    fontWeight: Typography.fontWeight.bold,
-    fontSize: 15,
+    fontWeight: Typography.fontWeight.extrabold,
+    fontSize: 13.5,
   },
 });

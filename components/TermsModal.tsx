@@ -47,7 +47,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
             <View style={styles.header}>
               <View style={styles.headerTitleWrap}>
                 <View style={styles.iconBadge}>
-                  <MaterialCommunityIcons name="file-document-outline" size={22} color="#1E2F97" />
+                  <MaterialCommunityIcons name="file-document-outline" size={22} color="#4F46E5" />
                 </View>
                 <View>
                   <Text style={styles.title}>Terms & Conditions</Text>
@@ -55,7 +55,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
                 </View>
               </View>
               <TouchableOpacity onPress={onClose} style={styles.closeButton} activeOpacity={0.7}>
-                <MaterialCommunityIcons name="close" size={24} color="#6B7280" />
+                <MaterialCommunityIcons name="close" size={22} color="#64748B" />
               </TouchableOpacity>
             </View>
 
@@ -70,7 +70,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 1 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="shield-check-outline" size={20} color="#1E2F97" />
+                  <MaterialCommunityIcons name="shield-check-outline" size={20} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>1. Acceptance of Terms</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -81,7 +81,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 2 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="crosshairs-gps" size={20} color="#1E2F97" />
+                  <MaterialCommunityIcons name="crosshairs-gps" size={20} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>2. Location & GPS Tracking</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -104,7 +104,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 3 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="alert-octagon-outline" size={20} color="#E8313A" />
+                  <MaterialCommunityIcons name="alert-octagon-outline" size={20} color="#EF4444" />
                   <Text style={styles.sectionTitle}>3. Emergency SOS Features</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -127,7 +127,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 4 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="lock-outline" size={20} color="#1E2F97" />
+                  <MaterialCommunityIcons name="lock-outline" size={20} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>4. User Privacy & Data Protection</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -150,7 +150,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 5 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="account-key-outline" size={20} color="#1E2F97" />
+                  <MaterialCommunityIcons name="account-key-outline" size={20} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>5. User Account Responsibilities</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -161,7 +161,7 @@ export const TermsModal: React.FC<TermsModalProps> = ({
               {/* Section 6 */}
               <View style={styles.section}>
                 <View style={styles.sectionHeader}>
-                  <MaterialCommunityIcons name="update" size={20} color="#1E2F97" />
+                  <MaterialCommunityIcons name="update" size={20} color="#4F46E5" />
                   <Text style={styles.sectionTitle}>6. Updates to Terms</Text>
                 </View>
                 <Text style={styles.paragraph}>
@@ -252,18 +252,18 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 18,
-    fontWeight: '800',
-    color: '#1E2F97',
+    fontWeight: '900',
+    color: '#0F172A',
   },
   subtitle: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#64748B',
     marginTop: 2,
   },
   closeButton: {
     padding: 6,
     borderRadius: 20,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F1F5F9',
   },
   scrollContainer: {
     flexGrow: 1,
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   },
   bulletPoint: {
     fontSize: 14,
-    color: '#1E2F97',
+    color: '#4F46E5',
     marginRight: 8,
     fontWeight: '700',
   },
@@ -318,13 +318,13 @@ const styles = StyleSheet.create({
   },
   boldText: {
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#0F172A',
   },
   footer: {
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderTopWidth: 1,
-    borderTopColor: '#F3F4F6',
+    borderTopColor: '#E2E8F0',
     backgroundColor: '#FFFFFF',
   },
   actionRow: {
@@ -340,28 +340,28 @@ const styles = StyleSheet.create({
   },
   declineButton: {
     flex: 1,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#E2E8F0',
   },
   declineButtonText: {
-    color: '#4B5563',
+    color: '#475569',
     fontSize: 15,
     fontWeight: '700',
   },
   acceptButton: {
     flex: 1,
-    backgroundColor: '#1E2F97',
+    backgroundColor: '#4F46E5',
     ...Shadows.sm,
   },
   acceptButtonText: {
     color: '#FFFFFF',
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   closeFullButton: {
     width: '100%',
-    backgroundColor: '#1E2F97',
+    backgroundColor: '#4F46E5',
     ...Shadows.sm,
   },
 });

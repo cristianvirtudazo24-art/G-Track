@@ -9,45 +9,48 @@ interface Props {
 }
 
 export const LocationCard = ({ location, errorMsg }: Props) => {
-  const statusText = errorMsg ? 'GPS Error' : location ? 'GPS Active' : 'Acquiring GPS...';
-  const statusColor = errorMsg ? '#EF4444' : location ? '#10B981' : '#F97316';
-  const statusIcon = errorMsg 
-    ? 'alert-circle' 
-    : location 
-      ? 'wifi' 
-      : 'loading';
+  const statusText = errorMsg ? 'GPS Error' : location ? 'GPS Telemetry Live' : 'Acquiring GPS...';
+  const statusColor = errorMsg ? '#EF4444' : location ? '#10B981' : '#F59E0B';
+  const statusIcon = errorMsg ? 'alert-circle' : location ? 'radar' : 'loading';
 
   return (
-    <View style={styles.card}>
-      <View style={styles.leftSection}>
-        <View style={styles.iconContainer}>
-          <MaterialCommunityIcons name="map-marker-outline" size={20} color="#1E2F97" />
-        </View>
-        <View style={styles.textContainer}>
-          <Text style={styles.label}>CURRENT LOCATION</Text>
-          <View style={styles.statusRow}>
-            {statusIcon !== 'loading' ? (
-              <MaterialCommunityIcons name={statusIcon as any} size={13} color={statusColor} style={styles.statusIcon} />
-            ) : (
-              <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-            )}
-            <Text style={[styles.statusText, { color: statusColor }]}>{statusText}</Text>
+    <View style={styles.wrapper}>
+      <View style={styles.card}>
+        <View style={styles.leftSection}>
+          <View style={styles.iconContainer}>
+            <MaterialCommunityIcons name="navigation-variant-outline" size={20} color="#4F46E5" />
+          </View>
+          <View style={styles.textContainer}>
+            <Text style={styles.label}>LIVE COORDINATES</Text>
+            <View style={styles.statusRow}>
+              {statusIcon !== 'loading' ? (
+                <MaterialCommunityIcons
+                  name={statusIcon as any}
+                  size={14}
+                  color={statusColor}
+                  style={styles.statusIcon}
+                />
+              ) : (
+                <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+              )}
+              <Text style={[styles.statusText, { color: statusColor }]}>{statusText}</Text>
+            </View>
           </View>
         </View>
-      </View>
 
-      <View style={styles.rightSection}>
-        <View style={styles.coordCol}>
-          <Text style={styles.coordLabel}>LAT</Text>
-          <Text style={styles.coordValue}>
-            {location ? `${location.coords.latitude.toFixed(4)}°` : '—'}
-          </Text>
-        </View>
-        <View style={styles.coordCol}>
-          <Text style={styles.coordLabel}>LON</Text>
-          <Text style={styles.coordValue}>
-            {location ? `${location.coords.longitude.toFixed(4)}°` : '—'}
-          </Text>
+        <View style={styles.rightSection}>
+          <View style={styles.coordPill}>
+            <Text style={styles.coordLabel}>LAT</Text>
+            <Text style={styles.coordValue}>
+              {location ? `${location.coords.latitude.toFixed(4)}°` : '—'}
+            </Text>
+          </View>
+          <View style={styles.coordPill}>
+            <Text style={styles.coordLabel}>LON</Text>
+            <Text style={styles.coordValue}>
+              {location ? `${location.coords.longitude.toFixed(4)}°` : '—'}
+            </Text>
+          </View>
         </View>
       </View>
     </View>
@@ -55,16 +58,27 @@ export const LocationCard = ({ location, errorMsg }: Props) => {
 };
 
 const styles = StyleSheet.create({
+  wrapper: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: '#F1F5F9',
+  },
   card: {
     backgroundColor: '#FFFFFF',
     paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
+    borderRadius: 18,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
   },
   leftSection: {
     flexDirection: 'row',
@@ -75,19 +89,19 @@ const styles = StyleSheet.create({
     backgroundColor: '#EEF2FF',
     width: 38,
     height: 38,
-    borderRadius: 10,
+    borderRadius: 12,
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 12,
+    marginRight: 10,
   },
   textContainer: {
     justifyContent: 'center',
   },
   label: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: '#9CA3AF',
-    letterSpacing: 0.5,
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#64748B',
+    letterSpacing: 0.6,
     marginBottom: 2,
   },
   statusRow: {
@@ -110,20 +124,25 @@ const styles = StyleSheet.create({
   rightSection: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 20,
+    gap: 8,
   },
-  coordCol: {
+  coordPill: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
     alignItems: 'flex-end',
   },
   coordLabel: {
     fontSize: 9,
-    fontWeight: '700',
-    color: '#9CA3AF',
-    marginBottom: 2,
+    fontWeight: '800',
+    color: '#94A3B8',
   },
   coordValue: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
-    color: '#111827',
+    color: '#0F172A',
   },
 });

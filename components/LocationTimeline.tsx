@@ -1,12 +1,15 @@
-import { useMemo } from 'react';
-import { Platform, SectionList, StatusBar, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Platform, RefreshControl, SectionList, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BorderRadius, Spacing, Typography } from '../constants/theme';
 import { LocationTimelineEntry } from '../hooks/useLocation';
+import { storageService } from '../services/StorageService';
 
 interface Props {
   entries: LocationTimelineEntry[];
+  refreshing?: boolean;
+  onRefresh?: () => void;
 }
 
 interface GroupedEntries {
@@ -15,9 +18,39 @@ interface GroupedEntries {
   data: LocationTimelineEntry[];
 }
 
-export const LocationTimeline = ({ entries }: Props) => {
+export const LocationTimeline = ({ entries, refreshing = false, onRefresh }: Props) => {
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44, 36);
+  const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let isMounted = true;
+    (async () => {
+      const updates: Record<string, string> = {};
+      for (const item of entries) {
+        if (
+          !item.placeName ||
+          item.placeName === 'Unknown location' ||
+          storageService.hasPlusCode(item.placeName)
+        ) {
+          const exactAddr = await storageService.resolveExactAddress(item.latitude, item.longitude);
+          if (exactAddr) {
+            updates[item.id] = exactAddr;
+          }
+        }
+      }
+      if (isMounted && Object.keys(updates).length > 0) {
+        setResolvedMap((prev) => ({ ...prev, ...updates }));
+        const dbId = await storageService.getUserDbId();
+        if (dbId) {
+          await storageService.loadTimeline(dbId);
+        }
+      }
+    })();
+    return () => {
+      isMounted = false;
+    };
+  }, [entries]);
 
   // Group and sort entries by date
   const groupedEntries: GroupedEntries[] = useMemo(() => {
@@ -73,35 +106,47 @@ export const LocationTimeline = ({ entries }: Props) => {
   };
 
   const formatLocationText = (item: LocationTimelineEntry) => {
-    if (item.placeName) return item.placeName;
-    
+    if (resolvedMap[item.id]) {
+      return resolvedMap[item.id];
+    }
+    if (item.placeName) {
+      const cleaned = storageService.stripPlusCodes(item.placeName);
+      if (cleaned) return cleaned;
+    }
+
     const latStr = `${Math.abs(item.latitude).toFixed(4)}°${item.latitude >= 0 ? 'N' : 'S'}`;
     const lonStr = `${Math.abs(item.longitude).toFixed(4)}°${item.longitude >= 0 ? 'E' : 'W'}`;
     return `${latStr}, ${lonStr}`;
   };
 
   const renderHeader = () => (
-    <View style={[styles.headerContainer, { paddingTop: topInset + 16 }]}>
-      <View style={styles.headerTopRow}>
-        <View style={styles.headerTextCol}>
-          <Text style={styles.headerCategory}>G!TRACK HISTORY</Text>
-          <Text style={styles.title}>Location Timeline</Text>
+    <View style={[styles.headerWrap, { paddingTop: topInset + 6 }]}>
+      <View style={styles.bentoHeader}>
+        <View style={styles.headerTopRow}>
+          <View style={styles.headerTextCol}>
+            <Text style={styles.headerOverline} numberOfLines={1}>
+              G!TRACK • LOCATION HISTORY
+            </Text>
+            <Text style={styles.title} numberOfLines={1}>
+              Location Timeline
+            </Text>
+          </View>
+
+          <View style={styles.snapshotBadge}>
+            <Text style={styles.snapshotBadgeText}>
+              {entries.length} {entries.length === 1 ? 'LOG' : 'LOGS'}
+            </Text>
+          </View>
         </View>
-        <View style={styles.headerIconCircle}>
-          <MaterialCommunityIcons name="clock-outline" size={20} color="#FFFFFF" />
+
+        {/* Telemetry Status Strip (Consistent with Safety Hub Header) */}
+        <View style={styles.telemetryStrip}>
+          <View style={styles.statusLeft}>
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>✓ Location Tracking Active</Text>
+          </View>
+          <Text style={styles.snapshotsCount}>Hourly Auto-Check</Text>
         </View>
-      </View>
-      <Text style={styles.subtitle}>Hourly location snapshots while tracking is active.</Text>
-      
-      {/* Tracking active status bar */}
-      <View style={styles.statusBar}>
-        <View style={styles.statusLeft}>
-          <View style={styles.statusDot} />
-          <Text style={styles.statusText}>Tracking active</Text>
-        </View>
-        <Text style={styles.snapshotsCount}>
-          {entries.length} snapshot{entries.length !== 1 ? 's' : ''}
-        </Text>
       </View>
     </View>
   );
@@ -139,12 +184,12 @@ export const LocationTimeline = ({ entries }: Props) => {
           <View style={styles.cardHeader}>
             <Text style={styles.cardTime}>{formatTimeText(item.timestamp)}</Text>
             <View style={styles.hourlyPill}>
-              <MaterialCommunityIcons name="broadcast" size={12} color="#1E2F97" style={styles.pillIcon} />
-              <Text style={styles.pillText}>Hourly</Text>
+              <MaterialCommunityIcons name="broadcast" size={12} color="#4F46E5" style={styles.pillIcon} />
+              <Text style={styles.pillText}>Check-in</Text>
             </View>
           </View>
           <View style={styles.cardBody}>
-            <MaterialCommunityIcons name="map-marker" size={16} color="#F97316" style={styles.pinIcon} />
+            <MaterialCommunityIcons name="map-marker" size={16} color="#4F46E5" style={styles.pinIcon} />
             <Text style={styles.cardLocation} numberOfLines={2}>
               {formatLocationText(item)}
             </Text>
@@ -156,23 +201,28 @@ export const LocationTimeline = ({ entries }: Props) => {
 
   return (
     <View style={styles.container}>
+      {renderHeader()}
       {entries.length === 0 ? (
-        <>
-          {renderHeader()}
-          <View style={styles.emptyState}>
-            <Text style={styles.emptyText}>No location history yet.</Text>
-            <Text style={styles.emptyHint}>The app will save an hourly snapshot as soon as the tracking service is active.</Text>
-          </View>
-        </>
+        <View style={styles.emptyState}>
+          <Text style={styles.emptyText}>No location history yet.</Text>
+          <Text style={styles.emptyHint}>
+            The app will save an hourly snapshot as soon as the tracking service is active.
+          </Text>
+        </View>
       ) : (
         <SectionList
           sections={groupedEntries}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
           renderSectionHeader={renderSectionHeader}
-          ListHeaderComponent={renderHeader}
+          stickySectionHeadersEnabled={false}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
+          refreshControl={
+            onRefresh ? (
+              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#4F46E5']} />
+            ) : undefined
+          }
         />
       )}
     </View>
@@ -182,95 +232,99 @@ export const LocationTimeline = ({ entries }: Props) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F1F5F9',
   },
-  headerContainer: {
-    backgroundColor: '#1E2F97',
-    paddingHorizontal: 20,
-    paddingBottom: 22,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-    marginBottom: Spacing.sm,
+  headerWrap: {
+    paddingHorizontal: 14,
+    paddingBottom: 6,
+    backgroundColor: '#F1F5F9',
+    zIndex: 10,
+  },
+  bentoHeader: {
+    backgroundColor: '#0F172A',
+    borderRadius: 22,
+    padding: 18,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    elevation: 4,
   },
   headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 4,
+    alignItems: 'center',
+    marginBottom: 12,
   },
   headerTextCol: {
     flex: 1,
-    marginRight: 12,
+    marginRight: 10,
   },
-  headerIconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 2,
-  },
-  headerCategory: {
+  headerOverline: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#93C5FD',
-    letterSpacing: 0.8,
+    color: 'rgba(255, 255, 255, 0.72)',
     marginBottom: 2,
   },
   title: {
-    fontSize: 24,
-    fontWeight: Typography.fontWeight.extrabold,
+    fontSize: 17,
+    fontWeight: '900',
     color: '#FFFFFF',
-    marginBottom: 4,
+    letterSpacing: -0.2,
   },
-  subtitle: {
-    fontSize: 13,
-    color: 'rgba(255, 255, 255, 0.85)',
-    marginBottom: 16,
-    lineHeight: 18,
+  snapshotBadge: {
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 99,
   },
-  statusBar: {
+  snapshotBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    letterSpacing: 0.4,
+  },
+  telemetryStrip: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderRadius: BorderRadius.lg,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.25)',
+    borderColor: 'rgba(255, 255, 255, 0.12)',
   },
   statusLeft: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   statusDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: '#10B981',
-    marginRight: 8,
+    backgroundColor: '#34D399',
+    marginRight: 7,
   },
   statusText: {
-    fontSize: 13,
-    fontWeight: Typography.fontWeight.bold,
+    fontSize: 11.5,
+    fontWeight: '800',
     color: '#FFFFFF',
   },
   snapshotsCount: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#A5B4FC',
   },
   sectionHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'baseline',
-    marginTop: 20,
-    marginBottom: 12,
-    paddingHorizontal: Spacing.xs,
+    marginTop: 12,
+    marginBottom: 10,
+    paddingHorizontal: 16,
   },
   sectionTitle: {
     fontSize: 12,
@@ -286,7 +340,8 @@ const styles = StyleSheet.create({
   itemRow: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    marginBottom: 12,
+    marginBottom: 10,
+    paddingLeft: 8,
   },
   timelineTrack: {
     width: 36,
@@ -306,7 +361,7 @@ const styles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 2,
-    borderColor: '#1E2F97',
+    borderColor: '#4F46E5',
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
@@ -316,7 +371,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#F97316',
+    backgroundColor: '#4F46E5',
   },
   itemCard: {
     flex: 1,
@@ -327,9 +382,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 14,
     marginLeft: Spacing.xs,
-    shadowColor: 'rgba(30, 47, 151, 0.04)',
+    marginRight: 14,
+    shadowColor: '#0F172A',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 1,
   },
@@ -358,7 +414,7 @@ const styles = StyleSheet.create({
   pillText: {
     fontSize: 11,
     fontWeight: Typography.fontWeight.bold,
-    color: '#1E2F97',
+    color: '#4F46E5',
   },
   cardBody: {
     flexDirection: 'row',

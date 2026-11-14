@@ -1,11 +1,12 @@
 import { Platform } from 'react-native';
 
-// G!Track Brand Colors
-const primaryBlue = '#1E2F97';
+// G!Track Neo Glass Modern Bento Brand Colors
+const primarySlate = '#0F172A';
+const primaryIndigo = '#4F46E5';
 const primaryOrange = '#F97316';
-const accentRed = '#E8313A';
-const successGreen = '#059669';
-const warningYellow = '#D97706';
+const accentRed = '#EF4444';
+const successGreen = '#10B981';
+const warningYellow = '#F59E0B';
 
 // Neutral Colors
 const slate50 = '#F8FAFC';
@@ -20,13 +21,26 @@ const slate800 = '#1E293B';
 const slate900 = '#0F172A';
 
 export const Colors = {
-  // Brand Colors
-  primary: primaryBlue,
-  primaryLight: '#EBF1FF',
+  // Brand Colors (Neo Glass Modern Bento)
+  primary: primaryIndigo,
+  primaryDark: primarySlate,
+  primaryLight: '#EEF2FF',
   secondary: primaryOrange,
   accent: accentRed,
   success: successGreen,
   warning: warningYellow,
+
+  neoGlass: {
+    headerBg: '#0F172A',
+    headerAccent: '#1E1B4B',
+    indigo: '#4F46E5',
+    indigoSoft: '#EEF2FF',
+    surface: '#F1F5F9',
+    cardBg: '#FFFFFF',
+    cardBorder: '#E2E8F0',
+    glassPill: 'rgba(255, 255, 255, 0.12)',
+    glassBorder: 'rgba(255, 255, 255, 0.18)',
+  },
 
   // Neutral Palette
   slate: {
@@ -47,7 +61,7 @@ export const Colors = {
     primary: '#FFFFFF',
     secondary: slate50,
     tertiary: slate100,
-    overlay: 'rgba(0, 0, 0, 0.5)',
+    overlay: 'rgba(15, 23, 42, 0.6)',
   },
 
   text: {
@@ -67,11 +81,11 @@ export const Colors = {
   // Component Colors
   card: {
     background: '#FFFFFF',
-    shadow: 'rgba(30, 47, 151, 0.1)',
+    shadow: 'rgba(15, 23, 42, 0.12)',
   },
 
   button: {
-    primary: primaryBlue,
+    primary: primaryIndigo,
     secondary: primaryOrange,
     danger: accentRed,
     success: successGreen,
@@ -81,7 +95,7 @@ export const Colors = {
   input: {
     background: '#FFFFFF',
     border: slate300,
-    focus: primaryBlue,
+    focus: primaryIndigo,
     error: accentRed,
     placeholder: slate400,
   },
@@ -108,18 +122,18 @@ export const Colors = {
   light: {
     text: slate900,
     background: '#FFFFFF',
-    tint: primaryBlue,
+    tint: primaryIndigo,
     icon: slate500,
     tabIconDefault: slate400,
-    tabIconSelected: primaryBlue,
+    tabIconSelected: primaryIndigo,
   },
   dark: {
     text: '#ECEDEE',
-    background: '#151718',
-    tint: primaryOrange,
+    background: '#0F172A',
+    tint: primaryIndigo,
     icon: '#9BA1A6',
     tabIconDefault: '#9BA1A6',
-    tabIconSelected: primaryOrange,
+    tabIconSelected: primaryIndigo,
   },
 };
 
@@ -147,28 +161,28 @@ export const Shadows = {
     shadowColor: Colors.card.shadow,
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowRadius: 3,
     elevation: 1,
   },
   md: {
     shadowColor: Colors.card.shadow,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
     elevation: 3,
   },
   lg: {
     shadowColor: Colors.card.shadow,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 14,
     elevation: 6,
   },
   xl: {
     shadowColor: Colors.card.shadow,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.2,
-    shadowRadius: 16,
+    shadowRadius: 20,
     elevation: 10,
   },
 };

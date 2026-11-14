@@ -150,15 +150,11 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
 
         {/* Video Player Container */}
         <View style={styles.videoPlayerContainer}>
-          {hasVideo ? (
-            <SOSVideoPlayer notificationId={alert.id} />
-          ) : (
-            <View style={styles.videoPlaceholderContainer}>
-              <ActivityIndicator size="small" color="rgba(255,255,255,0.4)" style={{ marginBottom: 8 }} />
-              <Text style={styles.placeholderVideoText}>Emergency Video Stream Loading...</Text>
-              <Text style={styles.placeholderVideoSub}>Waiting for live video feed from student app</Text>
-            </View>
-          )}
+          <SOSVideoPlayer
+            notificationId={alert.id}
+            studentId={alert.studentId}
+            initialVideoUrl={alert.videoUrl}
+          />
 
           {/* Live Video Feed Badge */}
           <View style={styles.liveFeedBadge}>
@@ -179,12 +175,6 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
 
         {/* Telemetry Grid */}
         <View style={styles.telemetryGrid}>
-          {/* Live Battery */}
-          <View style={styles.telemetryCol}>
-            <Text style={styles.telemetryLabel}>LIVE BATTERY</Text>
-            <Text style={styles.telemetryValue}>🔋 {Math.round(alert.battery)}%</Text>
-          </View>
-
           {/* Last Known Location */}
           <View style={styles.telemetryCol}>
             <Text style={styles.telemetryLabel}>LAST KNOWN LOCATION</Text>

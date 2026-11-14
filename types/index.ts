@@ -39,7 +39,6 @@ export interface SOSAlertVideo {
   videoUrl: string;
   latitude: number;
   longitude: number;
-  battery: number;
   timestamp: string;
   message?: string;
 }

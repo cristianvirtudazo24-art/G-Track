@@ -1,3 +1,4 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -11,7 +12,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Shadows } from '../constants/theme';
 import { resetPasswordDirect } from '../services/auth';
 
@@ -19,6 +19,7 @@ interface FirstTimePasswordModalProps {
   visible: boolean;
   studentId: string;
   studentName?: string;
+  currentPassword?: string;
   onSuccess: () => void;
 }
 
@@ -26,6 +27,7 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
   visible,
   studentId,
   studentName,
+  currentPassword,
   onSuccess,
 }) => {
   const [newPassword, setNewPassword] = useState('');
@@ -60,7 +62,12 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
 
     setLoading(true);
     try {
-      const response = await resetPasswordDirect(studentId.trim(), trimmedNew, 'student');
+      const response = await resetPasswordDirect(
+        studentId.trim(),
+        trimmedNew,
+        'student',
+        currentPassword
+      );
       if (response.success) {
         setIsSuccess(true);
         setTimeout(() => {
@@ -81,7 +88,6 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
       transparent
       visible={visible}
       animationType="fade"
-      // Modal is unskippable for first-time security compliance
       onRequestClose={() => {}}
     >
       <KeyboardAvoidingView
@@ -89,26 +95,27 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.container}>
-          {/* Header */}
+          {/* Prototype Header with Amber Top Accent */}
           <View style={styles.header}>
             <View style={[styles.iconBadge, isSuccess && styles.iconBadgeSuccess]}>
               <MaterialCommunityIcons
-                name={isSuccess ? "shield-check" : "shield-key"}
-                size={28}
-                color={isSuccess ? "#10B981" : "#1E2F97"}
+                name={isSuccess ? 'shield-check' : 'lock-outline'}
+                size={22}
+                color={isSuccess ? '#10B981' : '#B45309'}
               />
             </View>
             <View style={styles.headerTextWrap}>
               <Text style={styles.title}>
-                {isSuccess ? 'Password Secured!' : 'Set Your New Password'}
+                {isSuccess ? 'Password Secured!' : 'Update Default Password'}
               </Text>
               <Text style={styles.subtitle}>
-                {isSuccess ? 'Account successfully updated' : 'Mandatory First-Time Login Security'}
+                {isSuccess
+                  ? 'Account successfully updated'
+                  : 'Required on first student login'}
               </Text>
             </View>
           </View>
 
-          {/* Error Banner */}
           {errorMsg ? (
             <View style={styles.errorBanner}>
               <MaterialCommunityIcons name="alert-circle-outline" size={18} color="#DC2626" />
@@ -119,28 +126,16 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
           <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
             {!isSuccess ? (
               <>
-                {/* Security Announcement Notice */}
                 <View style={styles.noticeBox}>
-                  <MaterialCommunityIcons name="information-outline" size={20} color="#1E2F97" style={styles.noticeIcon} />
                   <Text style={styles.noticeText}>
-                    Welcome, <Text style={styles.boldText}>{studentName || 'Student'}</Text>! Your account was registered with temporary credentials. For your safety, you must set a new personal password before accessing G!Track.
+                    Your account ({studentName || studentId}) was created by an administrator.
+                    Please set a personal password to continue.
                   </Text>
                 </View>
 
-                {/* Account Identifier Tag */}
-                <View style={styles.accountTagRow}>
-                  <Text style={styles.accountTagLabel}>ACCOUNT ID</Text>
-                  <View style={styles.accountTag}>
-                    <MaterialCommunityIcons name="card-account-details-outline" size={14} color="#1E2F97" />
-                    <Text style={styles.accountTagText}>{studentId}</Text>
-                  </View>
-                </View>
-
-                {/* New Password Input */}
                 <View style={styles.inputGroup}>
                   <Text style={styles.label}>New Password</Text>
                   <View style={styles.inputContainer}>
-                    <MaterialCommunityIcons name="lock-outline" size={20} color="#9CA3AF" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
                       value={newPassword}
@@ -149,8 +144,8 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
                         setErrorMsg(null);
                       }}
                       secureTextEntry={!showNewPassword}
-                      placeholder="Minimum 6 characters"
-                      placeholderTextColor="#9CA3AF"
+                      placeholder="New Password: ••••••••••"
+                      placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />
                     <TouchableOpacity
@@ -160,18 +155,16 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
                     >
                       <MaterialCommunityIcons
                         name={showNewPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={20}
-                        color="#9CA3AF"
+                        size={18}
+                        color="#64748B"
                       />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                {/* Confirm Password Input */}
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Confirm New Password</Text>
+                  <Text style={styles.label}>Confirm Password</Text>
                   <View style={styles.inputContainer}>
-                    <MaterialCommunityIcons name="lock-check-outline" size={20} color="#9CA3AF" style={styles.inputIcon} />
                     <TextInput
                       style={styles.input}
                       value={confirmPassword}
@@ -180,8 +173,8 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
                         setErrorMsg(null);
                       }}
                       secureTextEntry={!showConfirmPassword}
-                      placeholder="Re-enter new password"
-                      placeholderTextColor="#9CA3AF"
+                      placeholder="Confirm: ••••••••••"
+                      placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />
                     <TouchableOpacity
@@ -191,14 +184,18 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
                     >
                       <MaterialCommunityIcons
                         name={showConfirmPassword ? 'eye-off-outline' : 'eye-outline'}
-                        size={20}
-                        color="#9CA3AF"
+                        size={18}
+                        color="#64748B"
                       />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                {/* Submit Button */}
+                <View style={styles.checklistRow}>
+                  <Text style={styles.checklistItem}>✓ 6+ characters</Text>
+                  <Text style={styles.checklistItem}>✓ Differs from temporary</Text>
+                </View>
+
                 <TouchableOpacity
                   style={[styles.actionButton, loading && styles.actionButtonDisabled]}
                   onPress={handleSavePassword}
@@ -208,24 +205,22 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
                   {loading ? (
                     <ActivityIndicator color="#fff" size="small" />
                   ) : (
-                    <>
-                      <Text style={styles.actionButtonText}>Save Password & Continue</Text>
-                      <MaterialCommunityIcons name="arrow-right" size={20} color="#fff" style={{ marginLeft: 6 }} />
-                    </>
+                    <Text style={styles.actionButtonText}>
+                      Save & Continue to Student Home
+                    </Text>
                   )}
                 </TouchableOpacity>
               </>
             ) : (
-              /* Success Confirmation */
               <View style={styles.successContainer}>
                 <View style={styles.successIconWrapper}>
-                  <MaterialCommunityIcons name="check-decagram" size={64} color="#10B981" />
+                  <MaterialCommunityIcons name="check-decagram" size={60} color="#10B981" />
                 </View>
                 <Text style={styles.successTitle}>Password Updated!</Text>
                 <Text style={styles.successDesc}>
-                  Your new password has been set. Redirecting to your dashboard...
+                  Your new password has been set. Redirecting to Student Safety Hub...
                 </Text>
-                <ActivityIndicator size="small" color="#1E2F97" style={{ marginTop: 16 }} />
+                <ActivityIndicator size="small" color="#4F46E5" style={{ marginTop: 14 }} />
               </View>
             )}
           </ScrollView>
@@ -238,35 +233,36 @@ export const FirstTimePasswordModal: React.FC<FirstTimePasswordModalProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+    backgroundColor: 'rgba(15, 23, 42, 0.78)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
   },
   container: {
     width: '100%',
-    maxWidth: 440,
+    maxWidth: 420,
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
+    borderTopWidth: 5,
+    borderTopColor: '#F59E0B',
     overflow: 'hidden',
     ...Shadows.lg,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-    backgroundColor: '#FAFAFC',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    paddingBottom: 14,
   },
   iconBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: '#EEF2FF',
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#FEF3C7',
     justifyContent: 'center',
     alignItems: 'center',
-    marginRight: 14,
+    marginRight: 12,
   },
   iconBadgeSuccess: {
     backgroundColor: '#DCFCE7',
@@ -275,13 +271,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   title: {
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: '800',
-    color: '#111827',
+    color: '#0F172A',
   },
   subtitle: {
     fontSize: 12,
-    color: '#6B7280',
+    color: '#64748B',
     marginTop: 2,
     fontWeight: '500',
   },
@@ -295,72 +291,36 @@ const styles = StyleSheet.create({
   },
   errorText: {
     color: '#DC2626',
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '600',
     flex: 1,
   },
   body: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 20,
   },
   noticeBox: {
-    flexDirection: 'row',
-    backgroundColor: '#EEF2FF',
-    padding: 14,
+    backgroundColor: '#FFFBEB',
+    padding: 12,
     borderRadius: 14,
-    marginBottom: 16,
+    marginBottom: 14,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
-  },
-  noticeIcon: {
-    marginRight: 10,
-    marginTop: 2,
+    borderColor: '#FDE68A',
   },
   noticeText: {
-    flex: 1,
-    fontSize: 13,
-    color: '#1E2F97',
-    lineHeight: 18,
-  },
-  boldText: {
-    fontWeight: '700',
-  },
-  accountTagRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  accountTagLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#6B7280',
-    letterSpacing: 0.5,
-  },
-  accountTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    gap: 6,
-  },
-  accountTagText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#1E2F97',
+    color: '#475569',
+    lineHeight: 18,
+    fontWeight: '500',
   },
   inputGroup: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#374151',
-    marginBottom: 6,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 5,
   },
   inputContainer: {
     flexDirection: 'row',
@@ -368,29 +328,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: '#CBD5E1',
     paddingHorizontal: 12,
-  },
-  inputIcon: {
-    marginRight: 8,
   },
   input: {
     flex: 1,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#111827',
+    paddingVertical: 11,
+    fontSize: 13,
+    color: '#0F172A',
+    fontWeight: '600',
   },
   eyeBtn: {
     padding: 6,
   },
-  actionButton: {
+  checklistRow: {
     flexDirection: 'row',
-    backgroundColor: '#1E2F97',
+    alignItems: 'center',
+    gap: 14,
+    marginTop: 2,
+    marginBottom: 14,
+  },
+  checklistItem: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#059669',
+  },
+  actionButton: {
+    backgroundColor: '#4F46E5',
     borderRadius: 14,
-    paddingVertical: 14,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 8,
     ...Shadows.md,
   },
   actionButtonDisabled: {
@@ -398,27 +366,26 @@ const styles = StyleSheet.create({
   },
   actionButtonText: {
     color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   successContainer: {
     alignItems: 'center',
-    paddingVertical: 24,
+    paddingVertical: 20,
   },
   successIconWrapper: {
-    marginBottom: 16,
+    marginBottom: 12,
   },
   successTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '800',
-    color: '#10B981',
-    marginBottom: 8,
+    color: '#0F172A',
+    marginBottom: 6,
   },
   successDesc: {
-    fontSize: 14,
-    color: '#4B5563',
+    fontSize: 13,
+    color: '#64748B',
     textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 20,
+    lineHeight: 18,
   },
 });

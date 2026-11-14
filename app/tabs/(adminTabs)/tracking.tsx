@@ -1,19 +1,38 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, RefreshControl, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
+import { CLASS_FILTER_OPTIONS } from '../../../constants/Network';
 import { getRecentLocations } from '../../../services/api';
 
 export default function AdminTrackingScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
-  const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44, 16);
+  const topInset = Math.max(
+    insets.top,
+    Platform.OS === 'android' ? StatusBar.currentHeight || 36 : 44,
+    16
+  );
 
   const [locations, setLocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedClass, setSelectedClass] = useState('All');
   const [error, setError] = useState<string | null>(null);
+  const [focusedCoord, setFocusedCoord] = useState<{ lat: number; lon: number } | null>(null);
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -36,13 +55,19 @@ export default function AdminTrackingScreen() {
     return () => clearInterval(interval);
   }, [fetchData]);
 
-  const filteredLocations = selectedClass === 'All'
-    ? locations
-    : locations.filter(loc => String(loc.student?.class) === String(selectedClass));
+  const filteredLocations =
+    selectedClass === 'All'
+      ? locations
+      : locations.filter((loc) => String(loc.student?.class) === String(selectedClass));
 
   // Count status stats across all students in filter
-  const safeCount = filteredLocations.filter(loc => !loc.sos_status || loc.sos_status === 'safe').length;
-  const helpCount = filteredLocations.filter(loc => loc.sos_status === 'help' || loc.sos_status === 'danger' || loc.sos_status === 'sos').length;
+  const safeCount = filteredLocations.filter(
+    (loc) => !loc.sos_status || loc.sos_status === 'safe'
+  ).length;
+  const helpCount = filteredLocations.filter(
+    (loc) =>
+      loc.sos_status === 'help' || loc.sos_status === 'danger' || loc.sos_status === 'sos'
+  ).length;
 
   // IMPORTANT: Only students in "help" / "emergency" / "sos" state are shown on the map.
   // Students in "safe" mode have their location pins hidden for privacy.
@@ -56,12 +81,17 @@ export default function AdminTrackingScreen() {
   const defaultCenterLat = 10.2952207;
   const defaultCenterLon = 123.8955044;
 
-  const centerLat = emergencyLocations.length > 0 && emergencyLocations[0].latitude
-    ? Number(emergencyLocations[0].latitude)
-    : defaultCenterLat;
-  const centerLon = emergencyLocations.length > 0 && emergencyLocations[0].longitude
-    ? Number(emergencyLocations[0].longitude)
-    : defaultCenterLon;
+  const centerLat =
+    focusedCoord?.lat ??
+    (emergencyLocations.length > 0 && emergencyLocations[0].latitude
+      ? Number(emergencyLocations[0].latitude)
+      : defaultCenterLat);
+  const centerLon =
+    focusedCoord?.lon ??
+    (emergencyLocations.length > 0 && emergencyLocations[0].longitude
+      ? Number(emergencyLocations[0].longitude)
+      : defaultCenterLon);
+  const zoomLevel = focusedCoord ? 17 : 15;
 
   // Render Leaflet OpenStreetMap HTML content with pulsing pins ONLY for students needing help
   const htmlContent = useMemo(() => {
@@ -134,7 +164,7 @@ export default function AdminTrackingScreen() {
       <body>
         <div id="map"></div>
         <script>
-          var map = L.map('map', { zoomControl: true, attributionControl: false }).setView([${centerLat}, ${centerLon}], 15);
+          var map = L.map('map', { zoomControl: true, attributionControl: false }).setView([${centerLat}, ${centerLon}], ${zoomLevel});
           
           L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
             maxZoom: 19,
@@ -165,13 +195,13 @@ export default function AdminTrackingScreen() {
       </body>
       </html>
     `;
-  }, [emergencyLocations, centerLat, centerLon]);
+  }, [emergencyLocations, centerLat, centerLon, zoomLevel]);
 
   if (loading) {
     return (
       <View style={styles.loadingCenter}>
-        <ActivityIndicator size="large" color="#1E2F97" />
-        <Text style={styles.loadingText}>Loading tracking data...</Text>
+        <ActivityIndicator size="large" color="#4F46E5" />
+        <Text style={styles.loadingText}>Loading emergency radar...</Text>
       </View>
     );
   }
@@ -179,21 +209,73 @@ export default function AdminTrackingScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[styles.container, { paddingTop: topInset > 24 ? 10 : 14 }]}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={() => fetchData(true)} colors={['#1E2F97']} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => fetchData(true)}
+            colors={['#4F46E5']}
+          />
         }
         showsVerticalScrollIndicator={false}
       >
-        {/* Header Block with top safe area padding */}
-        <View style={[styles.header, { marginTop: topInset > 24 ? 8 : 12 }]}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.headerTitle}>Real-Time Tracking</Text>
-            <Text style={styles.headerSubtitle}>Live student OpenStreetMap & safety status</Text>
+        {/* Card 1: Neo Glass Bento Header with Class Filter */}
+        <View style={[styles.bentoHeader, helpCount > 0 && styles.bentoHeaderEmergency]}>
+          <View style={styles.headerTopRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.headerTitle}>Campus SOS Radar</Text>
+              <Text style={styles.headerSubtitle}>
+                {helpCount > 0
+                  ? `${helpCount} active emergency beacon(s) pinned`
+                  : `All ${safeCount} students in Safe Mode (pins hidden)`}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.radarBadge,
+                helpCount > 0 ? styles.radarBadgeEmergency : styles.radarBadgeSafe,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.radarBadgeText,
+                  helpCount > 0 ? { color: '#DC2626' } : { color: '#A7F3D0' },
+                ]}
+              >
+                {helpCount > 0 ? `${helpCount} SOS` : 'CLEAR'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.headerBadge}>
-            <MaterialCommunityIcons name="shield-account" size={24} color="#1E2F97" />
-          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterList}
+          >
+            {CLASS_FILTER_OPTIONS.map((className) => (
+              <TouchableOpacity
+                key={className}
+                style={[
+                  styles.filterButton,
+                  selectedClass === className && styles.filterButtonActive,
+                ]}
+                onPress={() => {
+                  setSelectedClass(className);
+                  setFocusedCoord(null);
+                }}
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.filterText,
+                    selectedClass === className && styles.filterTextActive,
+                  ]}
+                >
+                  {className === 'All' ? 'All Classes' : `Class ${className}`}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
         </View>
 
         {error ? (
@@ -203,70 +285,18 @@ export default function AdminTrackingScreen() {
           </View>
         ) : null}
 
-        {/* Mobile Status Metric Cards */}
-        <View style={styles.metricRow}>
-          <View style={[styles.metricCard, styles.safeCard]}>
-            <View style={styles.metricIconWrap}>
-              <MaterialCommunityIcons name="shield-check" size={18} color="#059669" />
-            </View>
-            <Text style={styles.metricVal}>{safeCount}</Text>
-            <Text style={styles.metricLabel}>Safe (Hidden)</Text>
-          </View>
-
-          <View style={[styles.metricCard, styles.helpCard]}>
-            <View style={styles.metricIconWrap}>
-              <MaterialCommunityIcons name="alert-circle" size={18} color="#DC2626" />
-            </View>
-            <Text style={[styles.metricVal, { color: '#DC2626' }]}>{helpCount}</Text>
-            <Text style={[styles.metricLabel, { color: '#DC2626' }]}>Emergency (Pinned)</Text>
-          </View>
-        </View>
-
-        {/* Class Filter Pills */}
-        <View style={styles.filterSection}>
-          <Text style={styles.sectionHeading}>Filter by class</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterList}>
-            {['All', '2026', '2027', '2028'].map((className) => (
-              <TouchableOpacity
-                key={className}
-                style={[styles.filterButton, selectedClass === className && styles.filterButtonActive]}
-                onPress={() => setSelectedClass(className)}
-              >
-                <Text style={[styles.filterText, selectedClass === className && styles.filterTextActive]}>
-                  {className === 'All' ? 'All Classes' : `Class ${className}`}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* Main Map Card */}
+        {/* Card 2: Emergency Radar Bento Card */}
         <View style={styles.mapCard}>
           <View style={styles.mapHeader}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.mapTitle}>Emergency Location Map</Text>
-              <Text style={styles.mapMeta}>
-                {emergencyLocations.length > 0
-                  ? `🚨 ${emergencyLocations.length} active emergency pin${emergencyLocations.length > 1 ? 's' : ''}`
-                  : '🟢 All students are Safe (pins hidden)'}
-              </Text>
-            </View>
-            <View style={[
-              styles.privacyBadge,
-              emergencyLocations.length > 0 ? styles.badgeHelp : styles.badgeSafe
-            ]}>
-              <MaterialCommunityIcons
-                name={emergencyLocations.length > 0 ? "alert-circle" : "shield-check"}
-                size={14}
-                color={emergencyLocations.length > 0 ? "#DC2626" : "#059669"}
-              />
-              <Text style={[
-                styles.privacyBadgeText,
-                { color: emergencyLocations.length > 0 ? '#DC2626' : '#059669' }
-              ]}>
-                {emergencyLocations.length > 0 ? 'SOS Active' : 'Safe Mode'}
-              </Text>
-            </View>
+            <Text style={styles.mapTitle}>Emergency Radar</Text>
+            <Text
+              style={[
+                styles.mapStatusSummary,
+                { color: helpCount > 0 ? '#DC2626' : '#059669' },
+              ]}
+            >
+              {helpCount} SOS Pinned • {safeCount} Safe Hidden
+            </Text>
           </View>
 
           {/* Leaflet OpenStreetMap Container */}
@@ -290,166 +320,235 @@ export default function AdminTrackingScreen() {
             )}
           </View>
 
-          <View style={styles.legendContainer}>
-            <View style={styles.legendItem}>
-              <View style={[styles.legendColor, { backgroundColor: '#DC2626' }]} />
-              <Text style={styles.legendLabel}>Active Emergency Pin</Text>
-            </View>
-            <View style={styles.legendItem}>
-              <MaterialCommunityIcons name="shield-lock-outline" size={15} color="#059669" />
-              <Text style={styles.legendLabel}>Safe Students Hidden for Privacy</Text>
-            </View>
-          </View>
+          <Text style={styles.privacyCaption}>
+            🔒 Privacy Mode: Students in Safe status are automatically hidden.
+          </Text>
         </View>
 
+        {/* Card 3: Active SOS Pin Quick-Jump List */}
+        {emergencyLocations.length > 0 && (
+          <View style={styles.sosListCard}>
+            <Text style={styles.sosListHeader}>ACTIVE SOS BEACONS ({emergencyLocations.length})</Text>
+            {emergencyLocations.map((loc, idx) => {
+              const student = loc.student || {};
+              const studentId = student.id || loc.student_id || idx;
+              const name = student.name || 'Student';
+              const className = student.class || '2026';
+              const lat = Number(loc.latitude) || defaultCenterLat;
+              const lon = Number(loc.longitude) || defaultCenterLon;
+
+              return (
+                <View
+                  key={`${loc.id ?? studentId}_${idx}`}
+                  style={[
+                    styles.sosStudentRow,
+                    idx === emergencyLocations.length - 1 && { borderBottomWidth: 0, paddingBottom: 0 },
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={{ flex: 1, marginRight: 10 }}
+                    onPress={() => setFocusedCoord({ lat, lon })}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={styles.sosStudentName} numberOfLines={1}>
+                      🚨 {name} (Class {className})
+                    </Text>
+                    <Text style={styles.sosStudentCoords}>
+                      Tap to center map • {lat.toFixed(4)}°N, {lon.toFixed(4)}°E
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.sosMsgBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/tabs/(adminTabs)/alerts' as any,
+                        params: { studentId: String(studentId) },
+                      })
+                    }
+                    activeOpacity={0.8}
+                  >
+                    <MaterialCommunityIcons name="message-text-outline" size={14} color="#4F46E5" />
+                    <Text style={styles.sosMsgBtnText}>Chat</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#F5F7FF' },
-  container: { paddingBottom: 40 },
-  header: {
-    backgroundColor: '#1E2F97',
-    margin: 16,
-    borderRadius: 24,
-    padding: 20,
+  safeArea: { flex: 1, backgroundColor: '#F1F5F9' },
+  container: { paddingBottom: 40, paddingHorizontal: 14, gap: 10 },
+  bentoHeader: {
+    backgroundColor: '#0F172A',
+    borderRadius: 22,
+    padding: 16,
+    elevation: 4,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+  },
+  bentoHeaderEmergency: {
+    backgroundColor: '#991B1B',
+  },
+  headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 12,
   },
-  headerTitle: { color: '#fff', fontSize: 22, fontWeight: '800', marginBottom: 6 },
-  headerSubtitle: { color: 'rgba(255,255,255,0.8)', fontSize: 13, lineHeight: 18 },
-  headerBadge: { backgroundColor: '#EEF2FF', padding: 12, borderRadius: 16 },
+  headerTitle: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#FFFFFF',
+  },
+  headerSubtitle: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.78)',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  radarBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 99,
+    borderWidth: 1,
+  },
+  radarBadgeSafe: {
+    backgroundColor: 'rgba(52, 211, 153, 0.18)',
+    borderColor: 'rgba(110, 231, 183, 0.35)',
+  },
+  radarBadgeEmergency: {
+    backgroundColor: '#FFFFFF',
+    borderColor: '#FFFFFF',
+  },
+  radarBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
   errorBanner: {
-    backgroundColor: '#E8313A',
-    marginHorizontal: 16,
-    marginTop: 10,
-    borderRadius: 16,
+    backgroundColor: '#EF4444',
+    borderRadius: 14,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  errorText: { color: '#fff', fontSize: 13, flex: 1 },
-  metricRow: {
-    flexDirection: 'row',
-    marginHorizontal: 16,
-    marginTop: 12,
-    gap: 10,
-  },
-  metricCard: {
-    flex: 1,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 18,
-    padding: 12,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    elevation: 2,
-    shadowColor: '#1E2F97',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
-  },
-  safeCard: {
-    borderColor: '#A7F3D0',
-    backgroundColor: '#ECFDF5',
-  },
-  helpCard: {
-    borderColor: '#FECACA',
-    backgroundColor: '#FEF2F2',
-  },
-  metricIconWrap: {
-    marginBottom: 4,
-  },
-  metricVal: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: '#059669',
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#059669',
-    marginTop: 2,
-  },
-  filterSection: { marginTop: 14, marginHorizontal: 16 },
-  sectionHeading: { color: '#6B7280', fontSize: 12, fontWeight: '700', marginBottom: 10, textTransform: 'uppercase', letterSpacing: 0.6 },
-  filterList: { paddingBottom: 4 },
+  errorText: { color: '#fff', fontSize: 12.5, flex: 1, fontWeight: '600' },
+  filterList: { gap: 6, paddingTop: 2 },
   filterButton: {
-    backgroundColor: '#fff',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 99,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    marginRight: 10,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
   },
-  filterButtonActive: { backgroundColor: '#1E2F97', borderColor: '#1E2F97' },
-  filterText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
-  filterTextActive: { color: '#fff' },
+  filterButtonActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  filterText: { color: 'rgba(255, 255, 255, 0.85)', fontSize: 11, fontWeight: '800' },
+  filterTextActive: { color: '#0F172A' },
   mapCard: {
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 20,
-    backgroundColor: '#fff',
-    padding: 16,
+    borderRadius: 18,
+    backgroundColor: '#FFFFFF',
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     elevation: 2,
-    shadowColor: '#1E2F97',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.05,
     shadowRadius: 10,
   },
-  mapHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  mapTitle: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  mapMeta: { fontSize: 12, color: '#6B7280', marginTop: 2 },
-  privacyBadge: {
+  mapHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  mapTitle: { fontSize: 14, fontWeight: '900', color: '#0F172A' },
+  mapStatusSummary: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  mapContainer: {
+    width: '100%',
+    height: 330,
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: '#E2E8F0',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+  },
+  webMap: { width: '100%', height: '100%', backgroundColor: '#E2E8F0' },
+  privacyCaption: {
+    marginTop: 10,
+    fontSize: 10.5,
+    color: '#64748B',
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  sosListCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 18,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    borderLeftWidth: 4,
+    borderLeftColor: '#DC2626',
+  },
+  sosListHeader: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#DC2626',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  sosStudentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 12,
+    justifyContent: 'space-between',
+    paddingVertical: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
   },
-  badgeSafe: {
-    backgroundColor: '#DCFCE7',
+  sosStudentName: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0F172A',
   },
-  badgeHelp: {
-    backgroundColor: '#FEE2E2',
-  },
-  privacyBadgeText: {
+  sosStudentCoords: {
     fontSize: 11,
-    fontWeight: '700',
+    color: '#64748B',
+    fontWeight: '600',
+    marginTop: 2,
   },
-  mapContainer: { width: '100%', height: 280, borderRadius: 18, overflow: 'hidden', backgroundColor: '#F8FAFC' },
-  webMap: { width: '100%', height: '100%', backgroundColor: '#F8FAFC' },
-  loadingCenter: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F5F7FF' },
-  loadingText: { marginTop: 12, fontSize: 15, color: '#1E2F97', fontWeight: '600' },
-  legendContainer: {
+  sosMsgBtn: {
     flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#EEF2FF',
+    borderWidth: 1,
+    borderColor: '#C7D2FE',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  sosMsgBtnText: {
+    fontSize: 11.5,
+    fontWeight: '800',
+    color: '#4F46E5',
+  },
+  loadingCenter: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: 16,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    gap: 16
+    backgroundColor: '#F1F5F9',
   },
-  legendItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
-  legendColor: {
-    width: 14,
-    height: 14,
-    borderRadius: 7
-  },
-  legendLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#6B7280'
-  },
+  loadingText: { marginTop: 12, fontSize: 14, color: '#4F46E5', fontWeight: '600' },
 });
