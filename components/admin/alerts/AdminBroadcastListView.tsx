@@ -1,4 +1,3 @@
-import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -10,29 +9,29 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { CLASS_COHORTS } from '../../../constants/Network';
 import { sendAnnouncement } from '../../../services/api';
 import { BroadcastNotification } from '../../../types/index';
+import { ClassYearDropdown } from './ClassYearDropdown';
 
 interface AdminBroadcastListViewProps {
   broadcasts: BroadcastNotification[];
   loading: boolean;
+  detectedYears?: string[];
   adminId?: string | number | null;
   adminName?: string | null;
   onBroadcastSent?: () => Promise<void>;
   onOpenComposer: () => void;
 }
 
-const AUDIENCE_PILLS = ['all', ...CLASS_COHORTS] as const;
-
 export function AdminBroadcastListView({
   broadcasts,
   loading,
+  detectedYears = [],
   adminId,
   adminName,
   onBroadcastSent,
 }: AdminBroadcastListViewProps) {
-  const [targetAudience, setTargetAudience] = useState<'all' | '2026' | '2027' | '2028'>('all');
+  const [targetAudience, setTargetAudience] = useState<string>('all');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
@@ -81,31 +80,20 @@ export function AdminBroadcastListView({
         <Text style={styles.composerCardTitle}>Broadcast Announcement</Text>
 
         <Text style={styles.fieldLabel}>TARGET AUDIENCE</Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.audienceRow}
-        >
-          {AUDIENCE_PILLS.map((opt) => {
-            const active = targetAudience === opt;
-            return (
-              <TouchableOpacity
-                key={opt}
-                style={[styles.audiencePill, active && styles.audiencePillActive]}
-                onPress={() => setTargetAudience(opt)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.audiencePillText, active && styles.audiencePillTextActive]}>
-                  {opt === 'all' ? 'All Classes' : `Class ${opt}`}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+        <View style={styles.audienceDropdownWrap}>
+          <ClassYearDropdown
+            value={targetAudience}
+            onChange={setTargetAudience}
+            allValue="all"
+            allLabel="All Classes (Entire Campus)"
+            detectedYears={detectedYears}
+            modalTitle="Select Target Class Year"
+          />
+        </View>
 
         <TextInput
           style={styles.titleInput}
-          placeholder="Announcement Title (e.g., Gate Closure Notice)"
+          placeholder="Title (e.g., Gate Closure)"
           placeholderTextColor="#94A3B8"
           value={title}
           onChangeText={setTitle}
@@ -114,7 +102,7 @@ export function AdminBroadcastListView({
 
         <TextInput
           style={styles.bodyInput}
-          placeholder="Write official safety instructions for students..."
+          placeholder="Write safety instructions..."
           placeholderTextColor="#94A3B8"
           value={message}
           onChangeText={setMessage}
@@ -218,29 +206,8 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 6,
   },
-  audienceRow: {
-    gap: 6,
+  audienceDropdownWrap: {
     marginBottom: 10,
-  },
-  audiencePill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 99,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  audiencePillActive: {
-    backgroundColor: '#4F46E5',
-    borderColor: '#4F46E5',
-  },
-  audiencePillText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#64748B',
-  },
-  audiencePillTextActive: {
-    color: '#FFFFFF',
   },
   titleInput: {
     backgroundColor: '#F8FAFC',

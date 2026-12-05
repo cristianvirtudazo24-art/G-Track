@@ -1,31 +1,27 @@
-import * as Device from 'expo-device';
 import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import * as Device from 'expo-device';
+import { AppState, Platform } from 'react-native';
 
 /**
  * Safely determine if the expo-notifications native module is available.
- *
- * In SDK 53+, `Constants.appOwnership` may be null even in Expo Go, so we
- * probe the native side directly via requireOptionalNativeModule instead.
  */
 const isNotificationsAvailable = (): boolean => {
+  if (Platform.OS === 'web') return false;
   try {
     const { requireOptionalNativeModule } = require('expo-modules-core');
-    const appModule = requireOptionalNativeModule('ExpoApplication');
-    if (!appModule) return false;
-    return true;
+    const notifModule =
+      requireOptionalNativeModule('ExpoNotifications') ||
+      requireOptionalNativeModule('ExpoNotificationPresenter') ||
+      requireOptionalNativeModule('ExpoApplication');
+    return Boolean(notifModule);
   } catch {
     return false;
   }
 };
 
-/** Cached once at startup. */
 const notificationsAvailable = isNotificationsAvailable();
+let channelsReady = false;
 
-/**
- * Lazy-load expo-notifications only when the native side is confirmed present.
- * Returns null in Expo Go or any environment without the native module.
- */
 const getNotifications = () => {
   if (!notificationsAvailable) return null;
   try {
@@ -35,39 +31,75 @@ const getNotifications = () => {
   }
 };
 
-/** Notification type — drives which Android channel (and sound) is used. */
+/** Notification type — drives which Android channel is used. */
 export type NotificationType = 'broadcast' | 'message';
 
+const BROADCAST_CHANNEL_ID = 'gtrack-broadcast-v2';
+const MESSAGE_CHANNEL_ID = 'gtrack-message-v2';
+
 /**
- * Ensure both Android notification channels are registered.
- * Each channel has a distinct sound name that matches a file in
- * android/app/src/main/res/raw/ (for production builds).
+ * Ensure high-priority Android notification channels exist so notifications
+ * appear in the phone's notification bar & heads-up shade with sound & vibration.
  */
 async function ensureChannels(Notifications: any) {
-  if (Platform.OS !== 'android') return;
+  if (Platform.OS !== 'android' || channelsReady) return;
 
-  // Broadcast channel — high importance, loud chime
-  await Notifications.setNotificationChannelAsync('broadcast-channel', {
-    name: 'Campus Broadcasts',
-    importance: Notifications.AndroidImportance.HIGH,
-    vibrationPattern: [0, 500, 150, 500],
-    lightColor: '#1E2F97',
-    sound: 'broadcast_alert', // matches assets/sounds/broadcast_alert.mp3 in prod builds
-  });
+  try {
+    const publicVisibility = Notifications.AndroidNotificationVisibility?.PUBLIC;
 
-  // Message channel — max importance, soft ping
-  await Notifications.setNotificationChannelAsync('message-channel', {
-    name: 'Admin Messages',
-    importance: Notifications.AndroidImportance.MAX,
-    vibrationPattern: [0, 150],
-    lightColor: '#10B981',
-    sound: 'message_ping', // matches assets/sounds/message_ping.mp3 in prod builds
-  });
+    await Notifications.setNotificationChannelAsync(BROADCAST_CHANNEL_ID, {
+      name: 'G!Track Campus Broadcasts',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 500, 150, 500],
+      enableVibrate: true,
+      lightColor: '#1E2F97',
+      sound: 'default',
+      ...(publicVisibility !== undefined ? { lockscreenVisibility: publicVisibility } : {}),
+    });
+
+    await Notifications.setNotificationChannelAsync(MESSAGE_CHANNEL_ID, {
+      name: 'G!Track Admin Messages',
+      importance: Notifications.AndroidImportance.MAX,
+      vibrationPattern: [0, 250],
+      enableVibrate: true,
+      lightColor: '#10B981',
+      sound: 'default',
+      ...(publicVisibility !== undefined ? { lockscreenVisibility: publicVisibility } : {}),
+    });
+
+    channelsReady = true;
+  } catch (e) {
+    console.warn('[notifications] Failed to initialize Android channels:', e);
+  }
 }
 
 /**
- * Schedule a local notification immediately.
- * Pass `type` to route it through the correct Android channel.
+ * Requests Android 13+ / iOS local notification permissions and configures channels.
+ * Works inside both Expo Go and standalone APK builds.
+ */
+export async function ensureLocalNotificationPermission(): Promise<boolean> {
+  if (!notificationsAvailable) return false;
+  try {
+    const Notifications = getNotifications();
+    if (!Notifications) return false;
+
+    await ensureChannels(Notifications);
+
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+    return finalStatus === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Posts a notification card to the mobile device's system notification bar.
+ * Strictly ONLY fires when the user is OUTSIDE the app (`AppState.currentState !== 'active'`).
  */
 export async function scheduleLocalNotification(
   title: string,
@@ -75,25 +107,33 @@ export async function scheduleLocalNotification(
   data: Record<string, any> = {},
   type: NotificationType = 'broadcast'
 ) {
+  // Strictly show in the OS notification bar ONLY when outside the app
+  if (AppState.currentState === 'active') {
+    return;
+  }
+
   try {
     const Notifications = getNotifications();
     if (!Notifications) return;
 
-    const channelId = type === 'message' ? 'message-channel' : 'broadcast-channel';
+    const granted = await ensureLocalNotificationPermission();
+    if (!granted) return;
+
+    const channelId = type === 'message' ? MESSAGE_CHANNEL_ID : BROADCAST_CHANNEL_ID;
 
     await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body: previewText,
-        data,
-        sound: true,
-        priority: 'high',
+        data: { ...data, type },
+        sound: 'default',
+        priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
         ...(Platform.OS === 'android' ? { channelId } : {}),
       },
       trigger: null,
     });
   } catch (e) {
-    console.warn('[notifications] Local notification suppressed (native module unavailable):', e);
+    console.warn('[notifications] Local notification failed:', e);
   }
 }
 
@@ -104,33 +144,26 @@ export async function registerForPushNotificationsAsync() {
     const Notifications = getNotifications();
     if (!Notifications) return null;
 
-    await ensureChannels(Notifications);
+    const granted = await ensureLocalNotificationPermission();
+    if (!granted) return null;
 
     let token: string | undefined;
 
     if (Device.isDevice) {
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-      if (finalStatus !== 'granted') return null;
-
       const projectId =
         Constants?.expoConfig?.extra?.eas?.projectId ??
         (Constants as any)?.easConfig?.projectId;
 
       try {
         token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-      } catch (e) {
-        console.error('❌ Error getting Expo Push Token:', e);
+      } catch {
+        // Remote push tokens are unavailable inside Expo Go on Android SDK 53+;
+        // local notification bar alerts continue to work normally.
       }
     }
 
     return token ?? null;
-  } catch (e) {
-    console.warn('[notifications] Push notification registration suppressed (native module unavailable)');
+  } catch {
     return null;
   }
 }
@@ -146,11 +179,17 @@ export function setupNotificationListeners(
     if (!Notifications) return () => {};
 
     Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-      }),
+      handleNotification: async () => {
+        // Only display system notification bar banners when the user is outside the app
+        const isOutsideApp = AppState.currentState !== 'active';
+        return {
+          shouldShowAlert: isOutsideApp,
+          shouldShowBanner: isOutsideApp,
+          shouldShowList: isOutsideApp,
+          shouldPlaySound: isOutsideApp,
+          shouldSetBadge: isOutsideApp,
+        };
+      },
     });
 
     const notificationListener =
@@ -163,7 +202,7 @@ export function setupNotificationListeners(
       responseListener?.remove?.();
     };
   } catch (e) {
-    console.warn('[notifications] Push notification listeners suppressed (native module unavailable)');
+    console.warn('[notifications] Notification listeners suppressed:', e);
     return () => {};
   }
 }

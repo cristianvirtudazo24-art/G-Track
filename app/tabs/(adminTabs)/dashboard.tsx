@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import SOSVideoPlayer from '../../../components/SOSVideoPlayer';
+import { useUser } from '../../../hooks/useUser';
 import {
   getAlerts,
   getDashboardStats,
@@ -24,12 +25,15 @@ import {
   getSosAlerts,
   getStudents,
   resolveSOSAlert,
+  sendChatMessage,
+  updateNotificationStatus,
 } from '../../../services/api';
 import { storageService } from '../../../services/StorageService';
 
 export default function AdminDashboard() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { session } = useUser();
   const [students, setStudents] = useState<any[]>([]);
   const [locations, setLocations] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
@@ -48,6 +52,7 @@ export default function AdminDashboard() {
   } | null>(null);
   const [videoModalVisible, setVideoModalVisible] = useState(false);
   const [resolvingSos, setResolvingSos] = useState(false);
+  const [acknowledgingSos, setAcknowledgingSos] = useState(false);
 
   const fetchData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -122,12 +127,54 @@ export default function AdminDashboard() {
   const sosCount = activeSosLocations.length;
   const safeCount = Math.max(0, totalCount - sosCount);
   const topSos = activeSosLocations[0];
+  const topSosVideo = topSos
+    ? sosVideos.find(
+        (v) =>
+          String(v.studentId) === String(topSos.student?.student_id) ||
+          String(v.studentId) === String(topSos.student?.id) ||
+          String(v.studentId) === String(topSos.student_id)
+      ) || sosVideos[0]
+    : sosVideos[0];
+
+  const handleAcknowledgeSos = async (targetLoc: any) => {
+    if (!targetLoc) return;
+    setAcknowledgingSos(true);
+    try {
+      const targetStudentId =
+        targetLoc.student?.id ||
+        targetLoc.student_id ||
+        targetLoc.student?.student_id ||
+        topSosVideo?.studentId;
+      const alertId = topSosVideo?.id || targetLoc.id || targetLoc.student_id || '1';
+
+      await Promise.allSettled([
+        updateNotificationStatus(alertId, 'acknowledged'),
+        targetStudentId
+          ? sendChatMessage(
+              targetStudentId,
+              'Your SOS alert has been acknowledged',
+              session?.dbId ? String(session.dbId) : undefined,
+              session?.name || 'Admin'
+            )
+          : Promise.resolve(null),
+      ]);
+
+      setVideoModalVisible(false);
+      await fetchData(true);
+      Alert.alert(
+        'SOS Acknowledged',
+        `Sent "Your SOS alert has been acknowledged" to ${targetLoc.student?.name || 'the student'}.`
+      );
+    } finally {
+      setAcknowledgingSos(false);
+    }
+  };
 
   const handleResolveSos = async (targetLoc: any) => {
     if (!targetLoc) return;
     setResolvingSos(true);
     try {
-      await resolveSOSAlert(targetLoc.id || targetLoc.student_id || '1');
+      await resolveSOSAlert(topSosVideo?.id || targetLoc.id || targetLoc.student_id || '1');
       await storageService.setSosStatus('safe');
       setVideoModalVisible(false);
       await fetchData(true);
@@ -271,28 +318,44 @@ export default function AdminDashboard() {
             </View>
 
             {sosCount > 0 && topSos && (
-              <View style={styles.prioritySecondaryRow}>
-                <TouchableOpacity
-                  style={styles.viewStreamBtn}
-                  onPress={() => setVideoModalVisible(true)}
-                  activeOpacity={0.85}
-                >
-                  <MaterialCommunityIcons name="video-wireless-outline" size={15} color="#4F46E5" />
-                  <Text style={styles.viewStreamBtnText}>View 480p SOS Stream</Text>
-                </TouchableOpacity>
+              <>
+                <View style={styles.prioritySecondaryRow}>
+                  <TouchableOpacity
+                    style={styles.viewStreamBtn}
+                    onPress={() => setVideoModalVisible(true)}
+                    activeOpacity={0.85}
+                  >
+                    <MaterialCommunityIcons name="video-wireless-outline" size={15} color="#4F46E5" />
+                    <Text style={styles.viewStreamBtnText}>View 480p SOS Stream</Text>
+                  </TouchableOpacity>
+                </View>
 
-                <TouchableOpacity
-                  style={styles.resolveSosBtn}
-                  onPress={() => handleResolveSos(topSos)}
-                  disabled={resolvingSos}
-                  activeOpacity={0.85}
-                >
-                  <MaterialCommunityIcons name="check-circle-outline" size={15} color="#059669" />
-                  <Text style={styles.resolveSosBtnText}>
-                    {resolvingSos ? 'Resolving...' : 'Mark Resolved'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
+                <View style={styles.prioritySecondaryRow}>
+                  <TouchableOpacity
+                    style={styles.acknowledgeSosBtn}
+                    onPress={() => handleAcknowledgeSos(topSos)}
+                    disabled={acknowledgingSos || resolvingSos}
+                    activeOpacity={0.85}
+                  >
+                    <MaterialCommunityIcons name="eye-check-outline" size={15} color="#B45309" />
+                    <Text style={styles.acknowledgeSosBtnText}>
+                      {acknowledgingSos ? 'Acknowledging...' : 'Acknowledge'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.resolveSosBtn}
+                    onPress={() => handleResolveSos(topSos)}
+                    disabled={resolvingSos || acknowledgingSos}
+                    activeOpacity={0.85}
+                  >
+                    <MaterialCommunityIcons name="check-circle-outline" size={15} color="#059669" />
+                    <Text style={styles.resolveSosBtnText}>
+                      {resolvingSos ? 'Resolving...' : 'Mark Resolved'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
             )}
           </View>
 
@@ -348,21 +411,34 @@ export default function AdminDashboard() {
 
               <View style={styles.videoViewport}>
                 <SOSVideoPlayer
-                  notificationId={sosVideos[0]?.id}
+                  notificationId={topSosVideo?.id}
                   studentId={
                     topSos?.student?.id ||
                     topSos?.student_id ||
                     topSos?.student?.student_id
                   }
-                  initialVideoUrl={sosVideos[0]?.videoUrl || latestLocalVideo?.videoUri}
+                  initialVideoUrl={topSosVideo?.videoUrl}
                 />
               </View>
 
               <View style={styles.modalActionsRow}>
                 <TouchableOpacity
+                  style={styles.modalAcknowledgeBtn}
+                  onPress={() => topSos && handleAcknowledgeSos(topSos)}
+                  disabled={acknowledgingSos || resolvingSos}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.modalAcknowledgeBtnText}>
+                    {acknowledgingSos
+                      ? 'Acknowledging...'
+                      : '✓ Acknowledge SOS (Notify Student)'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                   style={styles.modalResolveBtn}
                   onPress={() => topSos && handleResolveSos(topSos)}
-                  disabled={resolvingSos}
+                  disabled={resolvingSos || acknowledgingSos}
                   activeOpacity={0.85}
                 >
                   <Text style={styles.modalResolveBtnText}>
@@ -542,6 +618,23 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#4F46E5',
   },
+  acknowledgeSosBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  acknowledgeSosBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#B45309',
+  },
   resolveSosBtn: {
     flex: 1,
     flexDirection: 'row',
@@ -625,9 +718,10 @@ const styles = StyleSheet.create({
   },
   videoViewport: {
     width: '100%',
+    height: 240,
     backgroundColor: '#0F172A',
     borderRadius: 16,
-    padding: 22,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
@@ -646,6 +740,19 @@ const styles = StyleSheet.create({
   },
   modalActionsRow: {
     width: '100%',
+    gap: 8,
+  },
+  modalAcknowledgeBtn: {
+    width: '100%',
+    backgroundColor: '#F59E0B',
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  modalAcknowledgeBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   modalResolveBtn: {
     width: '100%',

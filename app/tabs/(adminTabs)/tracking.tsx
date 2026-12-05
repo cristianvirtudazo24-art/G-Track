@@ -15,8 +15,28 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
-import { CLASS_FILTER_OPTIONS } from '../../../constants/Network';
+import { ClassYearDropdown } from '../../../components/admin/alerts/ClassYearDropdown';
 import { getRecentLocations } from '../../../services/api';
+
+const resolveLocationClassYear = (loc: any): string => {
+  const raw =
+    loc?.student?.class ||
+    loc?.student?.class_year ||
+    loc?.student?.batch ||
+    loc?.student?.year ||
+    loc?.class ||
+    loc?.class_year ||
+    loc?.batch ||
+    loc?.year;
+
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '' && String(raw).trim() !== '—') {
+    return String(raw).replace(/^class\s*/i, '').trim();
+  }
+
+  const code = String(loc?.student?.student_id || loc?.student_id || '').trim();
+  const match = code.match(/(?:^|[^\d])(20\d{2})(?:\d|$)/);
+  return match?.[1] || '';
+};
 
 export default function AdminTrackingScreen() {
   const router = useRouter();
@@ -55,10 +75,21 @@ export default function AdminTrackingScreen() {
     return () => clearInterval(interval);
   }, [fetchData]);
 
+  const detectedYears = useMemo(() => {
+    const years = new Set<string>();
+    locations.forEach((loc) => {
+      const yr = resolveLocationClassYear(loc);
+      if (yr) years.add(yr);
+    });
+    return Array.from(years);
+  }, [locations]);
+
   const filteredLocations =
     selectedClass === 'All'
       ? locations
-      : locations.filter((loc) => String(loc.student?.class) === String(selectedClass));
+      : locations.filter(
+          (loc) => resolveLocationClassYear(loc).toLowerCase() === String(selectedClass).toLowerCase()
+        );
 
   // Count status stats across all students in filter
   const safeCount = filteredLocations.filter(
@@ -247,35 +278,19 @@ export default function AdminTrackingScreen() {
             </View>
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterList}
-          >
-            {CLASS_FILTER_OPTIONS.map((className) => (
-              <TouchableOpacity
-                key={className}
-                style={[
-                  styles.filterButton,
-                  selectedClass === className && styles.filterButtonActive,
-                ]}
-                onPress={() => {
-                  setSelectedClass(className);
-                  setFocusedCoord(null);
-                }}
-                activeOpacity={0.8}
-              >
-                <Text
-                  style={[
-                    styles.filterText,
-                    selectedClass === className && styles.filterTextActive,
-                  ]}
-                >
-                  {className === 'All' ? 'All Classes' : `Class ${className}`}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <View style={styles.filterDropdownWrap}>
+            <ClassYearDropdown
+              value={selectedClass}
+              onChange={(className) => {
+                setSelectedClass(className);
+                setFocusedCoord(null);
+              }}
+              allValue="All"
+              allLabel="All Classes"
+              detectedYears={detectedYears}
+              modalTitle="Filter SOS Radar by Class Year"
+            />
+          </View>
         </View>
 
         {error ? (
@@ -441,18 +456,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   errorText: { color: '#fff', fontSize: 12.5, flex: 1, fontWeight: '600' },
-  filterList: { gap: 6, paddingTop: 2 },
-  filterButton: {
-    backgroundColor: 'rgba(255, 255, 255, 0.12)',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.18)',
+  filterDropdownWrap: {
+    paddingTop: 2,
   },
-  filterButtonActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
-  filterText: { color: 'rgba(255, 255, 255, 0.85)', fontSize: 11, fontWeight: '800' },
-  filterTextActive: { color: '#0F172A' },
   mapCard: {
     borderRadius: 18,
     backgroundColor: '#FFFFFF',

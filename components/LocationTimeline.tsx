@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { BorderRadius, Spacing, Typography } from '../constants/theme';
 import { LocationTimelineEntry } from '../hooks/useLocation';
+import { useSosStatus } from '../hooks/useSosStatus';
 import { storageService } from '../services/StorageService';
 
 interface Props {
@@ -19,6 +20,7 @@ interface GroupedEntries {
 }
 
 export const LocationTimeline = ({ entries, refreshing = false, onRefresh }: Props) => {
+  const { isEmergency } = useSosStatus();
   const insets = useSafeAreaInsets();
   const topInset = Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight || 36) : 44, 36);
   const [resolvedMap, setResolvedMap] = useState<Record<string, string>>({});
@@ -121,7 +123,7 @@ export const LocationTimeline = ({ entries, refreshing = false, onRefresh }: Pro
 
   const renderHeader = () => (
     <View style={[styles.headerWrap, { paddingTop: topInset + 6 }]}>
-      <View style={styles.bentoHeader}>
+      <View style={[styles.bentoHeader, isEmergency && styles.bentoHeaderEmergency]}>
         <View style={styles.headerTopRow}>
           <View style={styles.headerTextCol}>
             <Text style={styles.headerOverline} numberOfLines={1}>
@@ -142,10 +144,14 @@ export const LocationTimeline = ({ entries, refreshing = false, onRefresh }: Pro
         {/* Telemetry Status Strip (Consistent with Safety Hub Header) */}
         <View style={styles.telemetryStrip}>
           <View style={styles.statusLeft}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>✓ Location Tracking Active</Text>
+            <View style={[styles.statusDot, isEmergency && styles.statusDotEmergency]} />
+            <Text style={styles.statusText}>
+              {isEmergency ? '🚨 EMERGENCY SOS ACTIVE' : '✓ Location Tracking Active'}
+            </Text>
           </View>
-          <Text style={styles.snapshotsCount}>Hourly Auto-Check</Text>
+          <Text style={[styles.snapshotsCount, isEmergency && styles.snapshotsCountEmergency]}>
+            Hourly Auto-Check
+          </Text>
         </View>
       </View>
     </View>
@@ -250,6 +256,10 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
+  bentoHeaderEmergency: {
+    backgroundColor: '#DC2626',
+    shadowColor: '#DC2626',
+  },
   headerTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -308,6 +318,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#34D399',
     marginRight: 7,
   },
+  statusDotEmergency: {
+    backgroundColor: '#FFFFFF',
+  },
   statusText: {
     fontSize: 11.5,
     fontWeight: '800',
@@ -317,6 +330,9 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: '#A5B4FC',
+  },
+  snapshotsCountEmergency: {
+    color: 'rgba(255, 255, 255, 0.88)',
   },
   sectionHeaderRow: {
     flexDirection: 'row',

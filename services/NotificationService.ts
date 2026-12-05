@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { API_BASE_URL } from '../constants/Network';
 import { ChatMessage, SOSAlertVideo } from '../types/index';
 import { BaseApiService } from './BaseApiService';
+import { normalizeHtml } from '../utils/helpers';
 import {
   DEFAULT_ADMINS,
   MOCK_BROADCASTS,
@@ -16,14 +17,183 @@ export class NotificationService extends BaseApiService {
     super();
   }
 
+  private resolveStudentName(raw: any): string {
+    if (!raw || typeof raw !== 'object') return '';
+    const nested = raw.student || raw.user || {};
+    const joinedMain = [
+      raw.first_name || raw.fname || raw.firstname,
+      raw.middle_name || raw.mname,
+      raw.last_name || raw.lname || raw.lastname,
+    ]
+      .filter((v) => typeof v === 'string' && v.trim() !== '')
+      .join(' ')
+      .trim();
+    const joinedNested = [
+      nested.first_name || nested.fname || nested.firstname,
+      nested.middle_name || nested.mname,
+      nested.last_name || nested.lname || nested.lastname,
+    ]
+      .filter((v) => typeof v === 'string' && v.trim() !== '')
+      .join(' ')
+      .trim();
+
+    const candidates = [
+      raw.name,
+      raw.full_name,
+      raw.fullname,
+      raw.student_name,
+      raw.studentName,
+      joinedMain,
+      nested.name,
+      nested.full_name,
+      nested.fullname,
+      nested.student_name,
+      nested.studentName,
+      joinedNested,
+    ];
+
+    for (const c of candidates) {
+      if (typeof c === 'string') {
+        const trimmed = c.trim();
+        if (trimmed && trimmed.toLowerCase() !== 'unknown student' && trimmed.toLowerCase() !== 'unknown') {
+          return trimmed;
+        }
+      }
+    }
+    return '';
+  }
+
+  private resolveStudentClassYear(raw: any, studentCode?: string): string {
+    const nested = raw?.student || raw?.user || {};
+    const candidates = [
+      raw?.class,
+      raw?.class_year,
+      raw?.batch,
+      raw?.year,
+      raw?.cohort,
+      raw?.graduation_year,
+      nested?.class,
+      nested?.class_year,
+      nested?.batch,
+      nested?.year,
+      nested?.cohort,
+      nested?.graduation_year,
+    ];
+
+    for (const c of candidates) {
+      if (c !== undefined && c !== null && String(c).trim() !== '' && String(c).trim() !== '—') {
+        return String(c).replace(/^class\s*/i, '').trim();
+      }
+    }
+
+    // Fallback: extract 4-digit cohort year from student_id code (e.g. STU2025001 -> 2025)
+    const code = String(
+      studentCode || raw?.student_id || nested?.student_id || ''
+    ).trim();
+    const yearMatch = code.match(/(?:^|[^\d])(20\d{2})(?:\d|$)/);
+    if (yearMatch?.[1]) {
+      return yearMatch[1];
+    }
+
+    return '';
+  }
+
   public async getStudents(): Promise<any[]> {
     return this.executeWithFallback(
       async () => {
-        const response = await this.client.get('/status/all');
-        const list = Array.isArray(response.data)
-          ? response.data
-          : response.data?.students || response.data?.data || [];
-        return Array.isArray(list) ? list : [];
+        const [statusRes, studentsRes, locationsRes, statsRes] = await Promise.all([
+          this.client.get('/status/all').catch(() => null),
+          this.client.get('/students').catch(() => null),
+          this.client.get('/location/all').catch(() => null),
+          this.client.get('/dashboard/stats').catch(() => null),
+        ]);
+
+        const extractArray = (res: any): any[] => {
+          if (!res?.data) return [];
+          const d = res.data;
+          const arr = Array.isArray(d)
+            ? d
+            : d.students || d.locations || d.data || [];
+          return Array.isArray(arr) ? arr : [];
+        };
+
+        const statusList = extractArray(statusRes);
+        const directStudentsList = extractArray(studentsRes);
+        const locationList = extractArray(locationsRes);
+        const statsStudentsList = Array.isArray(statsRes?.data?.students)
+          ? statsRes.data.students
+          : [];
+
+        // Index richer student profiles by both numeric DB id and student_id code
+        const profileLookup = new Map<string, any>();
+        const registerProfile = (entry: any) => {
+          if (!entry || typeof entry !== 'object') return;
+          const merged = entry.student ? { ...entry, ...entry.student } : entry;
+          const keys = [
+            merged.id !== undefined && merged.id !== null ? `id:${String(merged.id).trim()}` : '',
+            merged.student_id ? `code:${String(merged.student_id).trim().toLowerCase()}` : '',
+          ].filter(Boolean);
+
+          keys.forEach((k) => {
+            const existing = profileLookup.get(k) || {};
+            const existingName = this.resolveStudentName(existing);
+            const incomingName = this.resolveStudentName(merged);
+            const existingClass = this.resolveStudentClassYear(existing);
+            const incomingClass = this.resolveStudentClassYear(merged);
+            profileLookup.set(k, {
+              ...existing,
+              ...merged,
+              name: incomingName || existingName || merged.name || existing.name,
+              class: incomingClass || existingClass || merged.class || existing.class,
+            });
+          });
+        };
+
+        // Feed enrichment sources (locations, dashboard stats, and /students)
+        locationList.forEach(registerProfile);
+        statsStudentsList.forEach(registerProfile);
+        directStudentsList.forEach(registerProfile);
+
+        const primaryList =
+          statusList.length > 0
+            ? statusList
+            : directStudentsList.length > 0
+              ? directStudentsList
+              : statsStudentsList.length > 0
+                ? statsStudentsList
+                : locationList;
+
+        if (!Array.isArray(primaryList) || primaryList.length === 0) {
+          return this.isMockFallbackEnabled ? MOCK_STUDENTS : [];
+        }
+
+        return primaryList.map((raw: any) => {
+          const nested = raw?.student || {};
+          const rawDbId = nested.id ?? raw?.id;
+          const rawCode = nested.student_id || raw?.student_id || '';
+          const enriched =
+            (rawDbId !== undefined && profileLookup.get(`id:${String(rawDbId).trim()}`)) ||
+            (rawCode && profileLookup.get(`code:${String(rawCode).trim().toLowerCase()}`)) ||
+            {};
+
+          const combined = { ...enriched, ...nested, ...raw };
+          const resolvedName =
+            this.resolveStudentName(raw) ||
+            this.resolveStudentName(nested) ||
+            this.resolveStudentName(enriched) ||
+            'Unknown Student';
+          const resolvedClass =
+            this.resolveStudentClassYear(combined, rawCode) || '';
+
+          return {
+            ...combined,
+            id: rawDbId ?? enriched.id ?? rawCode,
+            student_id: rawCode || enriched.student_id || String(rawDbId ?? ''),
+            name: resolvedName,
+            class: resolvedClass,
+            status: raw?.status || enriched?.status || 'offline',
+          };
+        });
       },
       () => (this.isMockFallbackEnabled ? MOCK_STUDENTS : []),
       'getStudents'
@@ -190,7 +360,7 @@ export class NotificationService extends BaseApiService {
   public async sendAnnouncement(payload: {
     message: string;
     title?: string;
-    targetClass: 'all' | '2026' | '2027' | '2028';
+    targetClass: string;
     adminId?: string | number;
     adminName?: string;
   }): Promise<any> {
@@ -402,7 +572,18 @@ export class NotificationService extends BaseApiService {
         if (!Array.isArray(notifications)) notifications = [];
 
         notifications = notifications.filter((msg: any) => {
-          const msgStudentId = msg.student_id || msg.studentId;
+          const rawType = String(msg.type || '').toLowerCase().trim();
+          const rawTarget = String(msg.target || '').toLowerCase().trim();
+          // Exclude SOS alerts and campus-wide broadcasts from 1-on-1 student chat
+          if (
+            rawType === 'sos' ||
+            rawTarget === 'sos' ||
+            rawType === 'broadcast' ||
+            rawType === 'announcement'
+          ) {
+            return false;
+          }
+          const msgStudentId = msg.student_id || msg.studentId || msg.student?.id;
           return String(msgStudentId) === String(studentId);
         });
 
@@ -410,18 +591,27 @@ export class NotificationService extends BaseApiService {
         return notifications
           .map((msg: any, idx: number) => {
             const adminId = msg.admin_id || msg.adminId || msg.admin?.id;
-            const sender = msg.sender_type === 'admin' ? 'admin' : 'student';
+            const rawSender = String(msg.sender_type || msg.sender || '').toLowerCase().trim();
+            const rawType = String(msg.type || '').toLowerCase().trim();
+            const rawTarget = String(msg.target || '').toLowerCase().trim();
+            const isStudentSender =
+              rawSender === 'student' ||
+              rawType === 'student_message' ||
+              rawTarget === 'student_message';
+            const sender: 'admin' | 'student' = isStudentSender ? 'student' : 'admin';
             const rawId = String(msg.id ?? msg.message_id ?? `msg_${idx}_${msg.created_at || ''}`);
+            const cleanText = normalizeHtml(String(msg.message || msg.text || ''));
             return {
               id: rawId,
               sender,
-              text: msg.message || msg.text,
-              timestamp: msg.created_at || msg.timestamp,
-              senderName: msg.sender_name || (msg.sender_type === 'admin' ? 'Admin' : 'Student'),
+              text: cleanText,
+              timestamp: msg.created_at || msg.timestamp || new Date().toISOString(),
+              senderName: msg.sender_name || (sender === 'admin' ? 'Admin' : 'Student'),
               adminId,
             } as ChatMessage;
           })
           .filter((msg: ChatMessage) => {
+            if (!msg.text) return false;
             if (seenMsgIds.has(String(msg.id))) return false;
             seenMsgIds.add(String(msg.id));
             return true;
@@ -516,7 +706,10 @@ export class NotificationService extends BaseApiService {
         const locations = Array.isArray(response.data)
           ? response.data
           : response.data?.locations || response.data?.data || [];
-        const sosLocations = locations.filter((loc: any) => loc.sos_status === 'help');
+        const sosLocations = locations.filter((loc: any) => {
+          const st = String(loc.sos_status || '').toLowerCase().trim();
+          return st === 'help' || st === 'danger' || st === 'sos';
+        });
 
         const result = await Promise.all(
           sosLocations.map(async (loc: any) => {
@@ -532,46 +725,68 @@ export class NotificationService extends BaseApiService {
                 const notifications = notifResponse.data?.notifications || notifResponse.data || [];
 
                 if (Array.isArray(notifications)) {
-                  sosNotif = notifications.find(
-                    (notif: any) =>
-                      notif.type === 'sos' ||
-                      notif.target === 'sos' ||
-                      notif.video_url ||
-                      notif.video_path ||
-                      notif.video ||
-                      (notif.media_url && !notif.media_url.match(/\.(mp3|wav)$/i)) ||
-                      (notif.mediaUrl && !notif.mediaUrl.match(/\.(mp3|wav)$/i))
-                  );
-                }
+                  const sosCandidates = notifications
+                    .filter(
+                      (notif: any) =>
+                        notif.type === 'sos' ||
+                        notif.target === 'sos' ||
+                        notif.video_url ||
+                        notif.video_path ||
+                        notif.video ||
+                        (notif.media_url && !notif.media_url.match(/\.(mp3|wav)$/i)) ||
+                        (notif.mediaUrl && !notif.mediaUrl.match(/\.(mp3|wav)$/i))
+                    )
+                    .sort((a: any, b: any) => {
+                      const tA = a?.created_at ? new Date(a.created_at).getTime() : 0;
+                      const tB = b?.created_at ? new Date(b.created_at).getTime() : 0;
+                      if (tA !== tB && !Number.isNaN(tA) && !Number.isNaN(tB)) {
+                        return tB - tA;
+                      }
+                      return Number(b?.id || 0) - Number(a?.id || 0);
+                    });
 
-                if (sosNotif) {
-                  videoUrl =
-                    sosNotif.video_url ||
-                    sosNotif.video_path ||
-                    sosNotif.video ||
-                    (sosNotif.media_url && !sosNotif.media_url.match(/\.(mp3|wav)$/i)
-                      ? sosNotif.media_url
-                      : '') ||
-                    (sosNotif.mediaUrl && !sosNotif.mediaUrl.match(/\.(mp3|wav)$/i)
-                      ? sosNotif.mediaUrl
-                      : '') ||
-                    '';
-                  message = sosNotif.message || message;
-                  notificationId = sosNotif.id;
+                  // Inspect newest SOS notifications first to find the latest alert (and its video)
+                  for (const candidate of sosCandidates.slice(0, 3)) {
+                    const directUrl =
+                      candidate.video_url ||
+                      candidate.video_path ||
+                      candidate.video ||
+                      (candidate.media_url && !candidate.media_url.match(/\.(mp3|wav)$/i)
+                        ? candidate.media_url
+                        : '') ||
+                      (candidate.mediaUrl && !candidate.mediaUrl.match(/\.(mp3|wav)$/i)
+                        ? candidate.mediaUrl
+                        : '') ||
+                      '';
 
-                  // Admin backend note: notifications list does not include video_url on each SOS item.
-                  // Fetch the alert's video URL from GET /api/notification/{id}/video using its id.
-                  if (!videoUrl && notificationId) {
-                    try {
-                      const videoRes = await this.client.get(`/notification/${notificationId}/video`);
-                      const vData = videoRes.data;
-                      videoUrl =
-                        vData?.video_url ||
-                        vData?.url ||
-                        vData?.data?.video_url ||
-                        vData?.data?.url ||
-                        '';
-                    } catch {}
+                    let fetchedUrl = directUrl;
+                    if (!fetchedUrl && candidate.id) {
+                      try {
+                        const videoRes = await this.client.get(`/notification/${candidate.id}/video`);
+                        const vData = videoRes.data;
+                        fetchedUrl =
+                          vData?.video_url ||
+                          vData?.url ||
+                          vData?.file_path ||
+                          vData?.data?.video_url ||
+                          vData?.data?.url ||
+                          '';
+                      } catch {}
+                    }
+
+                    if (!sosNotif) {
+                      sosNotif = candidate;
+                      notificationId = candidate.id;
+                      message = candidate.message || message;
+                    }
+
+                    if (fetchedUrl) {
+                      sosNotif = candidate;
+                      notificationId = candidate.id;
+                      message = candidate.message || message;
+                      videoUrl = fetchedUrl;
+                      break;
+                    }
                   }
                 }
 
@@ -583,6 +798,7 @@ export class NotificationService extends BaseApiService {
                     videoUrl =
                       lData?.video_url ||
                       lData?.url ||
+                      lData?.file_path ||
                       lData?.data?.video_url ||
                       lData?.data?.url ||
                       '';
@@ -654,18 +870,17 @@ export class NotificationService extends BaseApiService {
         const broadcastNotifications = (Array.isArray(notifications) ? notifications : []).filter(
           (notif: any) =>
             notif.type === 'broadcast' ||
+            notif.type === 'announcement' ||
             notif.target === 'all' ||
-            notif.target === '2026' ||
-            notif.target === '2027' ||
-            notif.target === '2028' ||
+            /^\d{4}$/.test(String(notif.target || '').trim()) ||
             (notif.sender_type === 'admin' &&
               (notif.target_all === true || notif.target_class || notif.target))
         );
 
         const mapped = broadcastNotifications.map((notif: any) => ({
           id: String(notif.id),
-          title: notif.title || notif.subject || 'Announcement',
-          message: notif.message || notif.content || '',
+          title: normalizeHtml(String(notif.title || notif.subject || 'Announcement')),
+          message: normalizeHtml(String(notif.message || notif.content || '')),
           sentBy: notif.sent_by || notif.admin?.name || notif.admin_name || 'Admin',
           sentByAdminId: notif.admin_id || notif.adminId || notif.admin?.id,
           timestamp: notif.created_at || notif.timestamp || new Date().toISOString(),

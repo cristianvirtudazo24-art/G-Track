@@ -13,27 +13,26 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { CLASS_COHORTS } from '../../../constants/Network';
 import { sendAnnouncement } from '../../../services/api';
+import { ClassYearDropdown } from './ClassYearDropdown';
 
 interface BroadcastComposerModalProps {
   visible: boolean;
+  detectedYears?: string[];
   adminId?: string | number | null;
   adminName?: string | null;
   onClose: () => void;
   onBroadcastSent: () => Promise<void>;
 }
 
-const AUDIENCE_OPTIONS = ['all', ...CLASS_COHORTS] as const;
-
 export function BroadcastComposerModal({
   visible,
+  detectedYears = [],
   adminId,
   adminName,
   onClose,
   onBroadcastSent,
 }: BroadcastComposerModalProps) {
-  const [showAudienceDropdown, setShowAudienceDropdown] = useState(false);
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
   const [composerForm, setComposerForm] = useState({
     targetAudience: 'all',
@@ -42,7 +41,6 @@ export function BroadcastComposerModal({
   });
 
   const resetAndClose = () => {
-    setShowAudienceDropdown(false);
     setComposerForm({
       targetAudience: 'all',
       subjectLine: '',
@@ -62,7 +60,7 @@ export function BroadcastComposerModal({
       const result = await sendAnnouncement({
         title: composerForm.subjectLine,
         message: composerForm.messageContent,
-        targetClass: composerForm.targetAudience as 'all' | '2026' | '2027' | '2028',
+        targetClass: composerForm.targetAudience,
         adminId: adminId || undefined,
         adminName: adminName || undefined,
       });
@@ -111,60 +109,26 @@ export function BroadcastComposerModal({
         >
           <View style={styles.composerField}>
             <Text style={styles.composerFieldLabel}>TARGET AUDIENCE</Text>
-            <View style={styles.dropdownContainer}>
-              <TouchableOpacity
-                style={styles.dropdown}
-                onPress={() => setShowAudienceDropdown(!showAudienceDropdown)}
-              >
-                <Text style={styles.dropdownText}>
-                  {composerForm.targetAudience === 'all'
-                    ? 'All Students (Entire Roster)'
-                    : `Class ${composerForm.targetAudience}`}
-                </Text>
-                <MaterialCommunityIcons
-                  name={showAudienceDropdown ? 'chevron-up' : 'chevron-down'}
-                  size={20}
-                  color="#64748B"
-                />
-              </TouchableOpacity>
-              {showAudienceDropdown && (
-                <View style={styles.dropdownMenu}>
-                  {AUDIENCE_OPTIONS.map((option) => (
-                    <TouchableOpacity
-                      key={option}
-                      style={[
-                        styles.dropdownMenuItem,
-                        composerForm.targetAudience === option && styles.dropdownMenuItemActive,
-                      ]}
-                      onPress={() => {
-                        setComposerForm((prev) => ({
-                          ...prev,
-                          targetAudience: option,
-                        }));
-                        setShowAudienceDropdown(false);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.dropdownMenuItemText,
-                          composerForm.targetAudience === option &&
-                            styles.dropdownMenuItemTextActive,
-                        ]}
-                      >
-                        {option === 'all' ? 'All Students (Entire Roster)' : `Class ${option}`}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
+            <ClassYearDropdown
+              value={composerForm.targetAudience}
+              onChange={(selected) =>
+                setComposerForm((prev) => ({
+                  ...prev,
+                  targetAudience: selected,
+                }))
+              }
+              allValue="all"
+              allLabel="All Students (Entire Roster)"
+              detectedYears={detectedYears}
+              modalTitle="Select Target Class Year"
+            />
           </View>
 
           <View style={styles.composerField}>
             <Text style={styles.composerFieldLabel}>ANNOUNCEMENT TITLE</Text>
             <TextInput
               style={styles.composerInput}
-              placeholder="Enter title or subject..."
+              placeholder="Enter title or subject"
               placeholderTextColor="#94A3B8"
               value={composerForm.subjectLine}
               onChangeText={(text) =>
@@ -181,7 +145,7 @@ export function BroadcastComposerModal({
             <Text style={styles.composerFieldLabel}>MESSAGE CONTENT</Text>
             <TextInput
               style={styles.composerMessageInput}
-              placeholder="Type your official announcement here..."
+              placeholder="Type announcement message..."
               placeholderTextColor="#94A3B8"
               value={composerForm.messageContent}
               onChangeText={(text) =>

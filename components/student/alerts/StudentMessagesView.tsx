@@ -44,6 +44,7 @@ interface StudentMessagesViewProps {
   handleSendReply: () => void;
   refreshing: boolean;
   onRefresh: () => void;
+  isEmergency?: boolean;
 }
 
 export function StudentMessagesView({
@@ -70,6 +71,7 @@ export function StudentMessagesView({
   handleSendReply,
   refreshing,
   onRefresh,
+  isEmergency = false,
 }: StudentMessagesViewProps) {
   return (
     <View style={styles.chatWrapper}>
@@ -286,18 +288,33 @@ export function StudentMessagesView({
         </View>
       ) : (
         <>
-          <View style={[styles.chatHeader, { paddingTop: topInset + 8 }]}>
+          <View
+            style={[
+              styles.chatHeader,
+              { paddingTop: topInset + 8 },
+              isEmergency && styles.chatHeaderEmergency,
+            ]}
+          >
             <TouchableOpacity
               onPress={() => setSelectedAdminId(null)}
               style={styles.chatBackButton}
               activeOpacity={0.6}
             >
-              <MaterialCommunityIcons name="arrow-left" size={24} color="#1F2937" />
+              <MaterialCommunityIcons
+                name="arrow-left"
+                size={24}
+                color={isEmergency ? '#FFFFFF' : '#1F2937'}
+              />
             </TouchableOpacity>
 
             <View style={styles.chatHeaderAvatarWrap}>
-              <View style={styles.chatHeaderAvatar}>
-                <Text style={styles.chatHeaderAvatarText}>
+              <View style={[styles.chatHeaderAvatar, isEmergency && styles.chatHeaderAvatarEmergency]}>
+                <Text
+                  style={[
+                    styles.chatHeaderAvatarText,
+                    isEmergency && styles.chatHeaderAvatarTextEmergency,
+                  ]}
+                >
                   {(selectedAdminName || 'A').charAt(0).toUpperCase()}
                 </Text>
               </View>
@@ -307,15 +324,31 @@ export function StudentMessagesView({
             </View>
 
             <View style={styles.chatHeaderTitleWrap}>
-              <Text style={styles.chatHeaderTitle}>{selectedAdminName || 'Admin Chat'}</Text>
+              <Text style={[styles.chatHeaderTitle, isEmergency && styles.chatHeaderTitleEmergency]}>
+                {selectedAdminName || 'Admin Chat'}
+              </Text>
               <View style={styles.chatHeaderSubRow}>
                 {isAdminOnline(selectedAdminFromList || selectedAdminThread) ? (
                   <>
                     <View style={styles.chatHeaderGreenDot} />
-                    <Text style={styles.chatHeaderSubtitle}>Active Now • School Admin</Text>
+                    <Text
+                      style={[
+                        styles.chatHeaderSubtitle,
+                        isEmergency && styles.chatHeaderSubtitleEmergency,
+                      ]}
+                    >
+                      {isEmergency ? '🚨 SOS ACTIVE • Active Now' : 'Active Now • School Admin'}
+                    </Text>
                   </>
                 ) : (
-                  <Text style={styles.chatHeaderSubtitle}>School Admin</Text>
+                  <Text
+                    style={[
+                      styles.chatHeaderSubtitle,
+                      isEmergency && styles.chatHeaderSubtitleEmergency,
+                    ]}
+                  >
+                    {isEmergency ? '🚨 SOS ACTIVE • School Admin' : 'School Admin'}
+                  </Text>
                 )}
               </View>
             </View>
@@ -527,6 +560,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
   },
+  chatHeaderEmergency: {
+    backgroundColor: '#DC2626',
+    borderBottomColor: '#B91C1C',
+  },
   chatBackButton: { marginRight: 10, padding: 4 },
   chatHeaderAvatarWrap: { position: 'relative', marginRight: 10 },
   chatHeaderAvatar: {
@@ -537,7 +574,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  chatHeaderAvatarEmergency: {
+    backgroundColor: '#FFFFFF',
+  },
   chatHeaderAvatarText: { fontSize: 16, fontWeight: '900', color: '#FFFFFF' },
+  chatHeaderAvatarTextEmergency: { color: '#DC2626' },
   chatHeaderOnlineDot: {
     position: 'absolute',
     bottom: -1,
@@ -551,6 +592,7 @@ const styles = StyleSheet.create({
   },
   chatHeaderTitleWrap: { flex: 1 },
   chatHeaderTitle: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  chatHeaderTitleEmergency: { color: '#FFFFFF' },
   chatHeaderSubRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
   chatHeaderGreenDot: {
     width: 6,
@@ -560,6 +602,7 @@ const styles = StyleSheet.create({
     marginRight: 5,
   },
   chatHeaderSubtitle: { fontSize: 11, color: '#64748B', fontWeight: '600' },
+  chatHeaderSubtitleEmergency: { color: 'rgba(255, 255, 255, 0.9)' },
   chatList: { paddingHorizontal: 16, paddingVertical: 16, paddingBottom: 24 },
   bubbleWrap: { marginBottom: 10, maxWidth: '82%' },
   bubbleLeft: { alignSelf: 'flex-start' },

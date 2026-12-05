@@ -1,6 +1,6 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useLocalSearchParams, useNavigation } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AdminBroadcastListView } from '../../../components/admin/alerts/AdminBroadcastListView';
@@ -59,29 +59,40 @@ export default function AdminAlertsScreen() {
     }
   };
 
+  const detectedYears = useMemo(() => {
+    const years = new Set<string>();
+    students.forEach((s: any) => {
+      const yr = String(s?.class || s?.class_year || s?.batch || s?.year || '').trim();
+      if (yr && yr !== '—') years.add(yr);
+    });
+    return Array.from(years);
+  }, [students]);
+
   useEffect(() => {
-    if (viewMode === 'student_messages') {
-      setLoadingStudents(true);
-      getStudents()
-        .then((data) => {
-          const list = data || [];
-          setStudents(list);
-          if (params?.studentId) {
-            const matched = list.find(
-              (s: any) =>
-                String(s.id) === String(params.studentId) ||
-                String(s.student_id) === String(params.studentId)
-            );
-            if (matched) {
-              setSelectedStudent(matched);
-            }
+    setLoadingStudents(true);
+    getStudents()
+      .then((data) => {
+        const list = data || [];
+        setStudents(list);
+        if (params?.studentId) {
+          const matched = list.find(
+            (s: any) =>
+              String(s.id) === String(params.studentId) ||
+              String(s.student_id) === String(params.studentId)
+          );
+          if (matched) {
+            setSelectedStudent(matched);
           }
-        })
-        .finally(() => setLoadingStudents(false));
-    } else if (viewMode === 'broadcast_notifications') {
+        }
+      })
+      .finally(() => setLoadingStudents(false));
+  }, [params?.studentId]);
+
+  useEffect(() => {
+    if (viewMode === 'broadcast_notifications') {
       loadBroadcasts();
     }
-  }, [viewMode, params?.studentId]);
+  }, [viewMode]);
 
   return (
     <SafeAreaView
@@ -153,6 +164,7 @@ export default function AdminAlertsScreen() {
             <AdminBroadcastListView
               broadcasts={broadcasts}
               loading={broadcastsLoading}
+              detectedYears={detectedYears}
               adminId={session?.dbId}
               adminName={session?.name}
               onBroadcastSent={loadBroadcasts}
@@ -162,6 +174,7 @@ export default function AdminAlertsScreen() {
 
           <BroadcastComposerModal
             visible={showBroadcastComposer}
+            detectedYears={detectedYears}
             adminId={session?.dbId}
             adminName={session?.name}
             onClose={() => setShowBroadcastComposer(false)}

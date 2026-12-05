@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
+import { DeviceEventEmitter } from 'react-native';
 import { UserSession } from '../types/index';
 
 export interface LocationTimelineEntry {
@@ -34,6 +35,7 @@ export class StorageService {
     STUDENT_MSGS_PREFIX: 'gtrack_student_msgs_',
     PENDING_SOS_QUEUE: 'gtrack_pending_sos_queue',
     LATEST_SOS_VIDEO: 'gtrack_latest_sos_video',
+    SEEN_NOTIFS_PREFIX: 'gtrack_seen_notifs_',
   } as const;
 
   private readonly ONE_HOUR_MS = 60 * 60 * 1000;
@@ -205,6 +207,7 @@ export class StorageService {
 
   public async setSosStatus(status: 'safe' | 'help'): Promise<void> {
     await AsyncStorage.setItem(this.KEYS.SOS_STATUS, status);
+    DeviceEventEmitter.emit('sosStatusChanged', status);
   }
 
   public async getLocalStudentSosStatus(): Promise<string | null> {
@@ -484,6 +487,48 @@ export class StorageService {
     } catch {
       return null;
     }
+  }
+
+  // ─── Seen Notification State (Foreground + Background Task Sync) ────────────
+
+  public async getSeenNotifState(studentId: string | number): Promise<{
+    initialized: boolean;
+    broadcastIds: string[];
+    messageIds: string[];
+  }> {
+    try {
+      const raw = await AsyncStorage.getItem(
+        `${this.KEYS.SEEN_NOTIFS_PREFIX}${studentId}`
+      );
+      if (!raw) {
+        return { initialized: false, broadcastIds: [], messageIds: [] };
+      }
+      const parsed = JSON.parse(raw);
+      return {
+        initialized: Boolean(parsed?.initialized),
+        broadcastIds: Array.isArray(parsed?.broadcastIds) ? parsed.broadcastIds : [],
+        messageIds: Array.isArray(parsed?.messageIds) ? parsed.messageIds : [],
+      };
+    } catch {
+      return { initialized: false, broadcastIds: [], messageIds: [] };
+    }
+  }
+
+  public async saveSeenNotifState(
+    studentId: string | number,
+    state: { initialized: boolean; broadcastIds: string[]; messageIds: string[] }
+  ): Promise<void> {
+    try {
+      const trimmed = {
+        initialized: state.initialized,
+        broadcastIds: Array.from(new Set(state.broadcastIds)).slice(-200),
+        messageIds: Array.from(new Set(state.messageIds)).slice(-200),
+      };
+      await AsyncStorage.setItem(
+        `${this.KEYS.SEEN_NOTIFS_PREFIX}${studentId}`,
+        JSON.stringify(trimmed)
+      );
+    } catch {}
   }
 }
 

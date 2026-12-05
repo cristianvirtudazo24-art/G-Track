@@ -1,6 +1,7 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { API_BASE_URL } from '../constants/Network';
 
 interface SOSVideoPlayerProps {
@@ -13,12 +14,33 @@ const normalizeStreamUrl = (rawUrl?: string | null): string | null => {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('file://')) {
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('file://')
+  ) {
     return trimmed;
   }
   const baseHost = API_BASE_URL.replace(/\/api\/?$/, '');
-  const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-  return `${baseHost}${cleanPath}`;
+  if (trimmed.startsWith('/storage/') || trimmed.startsWith('storage/')) {
+    const cleanPath = trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
+    return `${baseHost}${cleanPath}`;
+  }
+  const cleanRel = trimmed.replace(/^\/+/, '');
+  return `${baseHost}/storage/${cleanRel}`;
+};
+
+const extractVideoUrlFromPayload = (data: any): string | null => {
+  if (!data || typeof data !== 'object') return null;
+  const raw =
+    data.video_url ||
+    data.url ||
+    data.file_path ||
+    data.data?.video_url ||
+    data.data?.url ||
+    data.data?.file_path ||
+    null;
+  return normalizeStreamUrl(raw);
 };
 
 const ActiveVideoStream = ({ streamUrl }: { streamUrl: string }) => {
@@ -33,6 +55,7 @@ const ActiveVideoStream = ({ streamUrl }: { streamUrl: string }) => {
         style={styles.video}
         player={player}
         contentFit="contain"
+        nativeControls={true}
         {...({ allowsFullscreen: true, allowsPictureInPicture: true } as any)}
       />
     </View>
@@ -40,15 +63,17 @@ const ActiveVideoStream = ({ streamUrl }: { streamUrl: string }) => {
 };
 
 const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideoPlayerProps) => {
-  const [videoUrl, setVideoUrl] = useState<string | null>(normalizeStreamUrl(initialVideoUrl));
-  const [loading, setLoading] = useState(!normalizeStreamUrl(initialVideoUrl));
+  const normalizedInitial = normalizeStreamUrl(initialVideoUrl);
+  const [videoUrl, setVideoUrl] = useState<string | null>(normalizedInitial);
+  const [loading, setLoading] = useState(!normalizedInitial);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-    const loadVideo = async () => {
+  const loadVideo = useCallback(
+    async (silent = false) => {
       try {
-        setLoading(true);
+        if (!silent) {
+          setLoading(true);
+        }
         setError(null);
 
         let resolved: string | null = null;
@@ -57,19 +82,12 @@ const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideo
         if (notificationId !== undefined && notificationId !== null && notificationId !== '') {
           try {
             const videoEndpoint = `${API_BASE_URL}/notification/${notificationId}/video`;
-            console.log(`🎥 Fetching video URL from: ${videoEndpoint}`);
             const response = await fetch(videoEndpoint, {
               headers: { Accept: 'application/json' },
             });
             if (response.ok) {
               const data = await response.json();
-              const raw =
-                data?.video_url ||
-                data?.url ||
-                data?.data?.video_url ||
-                data?.data?.url ||
-                null;
-              resolved = normalizeStreamUrl(raw);
+              resolved = extractVideoUrlFromPayload(data);
             }
           } catch {}
         }
@@ -78,19 +96,12 @@ const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideo
         if (!resolved && studentId !== undefined && studentId !== null && studentId !== '') {
           try {
             const latestEndpoint = `${API_BASE_URL}/student/${studentId}/latest-video`;
-            console.log(`🎥 Fetching latest student video from: ${latestEndpoint}`);
             const response = await fetch(latestEndpoint, {
               headers: { Accept: 'application/json' },
             });
             if (response.ok) {
               const data = await response.json();
-              const raw =
-                data?.video_url ||
-                data?.url ||
-                data?.data?.video_url ||
-                data?.data?.url ||
-                null;
-              resolved = normalizeStreamUrl(raw);
+              resolved = extractVideoUrlFromPayload(data);
             }
           } catch {}
         }
@@ -100,33 +111,38 @@ const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideo
           resolved = normalizeStreamUrl(initialVideoUrl);
         }
 
-        if (isMounted) {
-          setVideoUrl(resolved);
-        }
+        setVideoUrl(resolved);
       } catch (err: any) {
-        console.error('Error fetching video URL:', err);
-        if (isMounted) {
-          setError(err.message || 'Failed to load video URL');
+        if (!silent) {
+          setError(err?.message || 'Failed to load video URL');
         }
       } finally {
-        if (isMounted) {
+        if (!silent) {
           setLoading(false);
         }
       }
-    };
+    },
+    [notificationId, studentId, initialVideoUrl]
+  );
 
-    loadVideo();
+  useEffect(() => {
+    void loadVideo(false);
+  }, [loadVideo]);
 
-    return () => {
-      isMounted = false;
-    };
-  }, [notificationId, studentId, initialVideoUrl]);
+  // While waiting for the student to tap "Stop & Send Video Now", auto-check every 5s
+  useEffect(() => {
+    if (videoUrl) return;
+    const poll = setInterval(() => {
+      void loadVideo(true);
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [videoUrl, loadVideo]);
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="small" color="rgba(255,255,255,0.6)" />
-        <Text style={styles.loadingText}>Fetching video feed...</Text>
+        <ActivityIndicator size="small" color="#A5B4FC" />
+        <Text style={styles.loadingText}>Fetching 480p SOS video feed...</Text>
       </View>
     );
   }
@@ -134,10 +150,21 @@ const SOSVideoPlayer = ({ notificationId, studentId, initialVideoUrl }: SOSVideo
   if (error || !videoUrl) {
     return (
       <View style={styles.noVideoContainer}>
-        <Text style={styles.noVideoText}>No Video Feed Available</Text>
+        <MaterialCommunityIcons name="video-wireless-outline" size={34} color="#A5B4FC" />
+        <Text style={styles.noVideoText}>Awaiting 480p SOS Video</Text>
         <Text style={styles.noVideoSubtext}>
-          {error ? `Connection error (${error})` : 'Student device has not uploaded video data yet'}
+          {error
+            ? `Connection error (${error})`
+            : 'Student is recording or has not sent the video clip yet.'}
         </Text>
+        <TouchableOpacity
+          style={styles.retryBtn}
+          onPress={() => void loadVideo(false)}
+          activeOpacity={0.8}
+        >
+          <MaterialCommunityIcons name="refresh" size={14} color="#FFFFFF" />
+          <Text style={styles.retryBtnText}>Refresh Feed</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -149,39 +176,62 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     height: '100%',
-    backgroundColor: '#000',
+    backgroundColor: '#000000',
   },
   video: {
     width: '100%',
     height: '100%',
   },
   loadingContainer: {
+    width: '100%',
+    height: '100%',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 20,
+    backgroundColor: '#0F172A',
   },
   loadingText: {
-    marginTop: 8,
-    color: 'rgba(255,255,255,0.7)',
-    fontSize: 12,
+    marginTop: 10,
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12.5,
+    fontWeight: '600',
   },
   noVideoContainer: {
+    width: '100%',
+    height: '100%',
     paddingHorizontal: 20,
-    paddingVertical: 15,
+    paddingVertical: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    width: '100%',
+    backgroundColor: '#0F172A',
   },
   noVideoText: {
-    fontWeight: 'bold',
-    color: 'rgba(255,255,255,0.9)',
-    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    marginTop: 8,
   },
   noVideoSubtext: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.4)',
+    fontSize: 11,
+    color: 'rgba(255,255,255,0.65)',
     marginTop: 4,
     textAlign: 'center',
+    lineHeight: 16,
+  },
+  retryBtn: {
+    marginTop: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#4F46E5',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 99,
+  },
+  retryBtnText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '800',
   },
 });
 

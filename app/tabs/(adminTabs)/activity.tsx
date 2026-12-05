@@ -329,7 +329,7 @@ export default function AdminActivityScreen() {
             />
             <TextInput
               style={styles.headerSearchInput}
-              placeholder="Search by student name, ID, or class..."
+              placeholder="Search name, ID, or class..."
               placeholderTextColor="rgba(255,255,255,0.55)"
               value={search}
               onChangeText={setSearch}

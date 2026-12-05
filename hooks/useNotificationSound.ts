@@ -1,109 +1,183 @@
-import { useEffect, useRef } from 'react';
-import { Vibration } from 'react-native';
+import { useCallback, useEffect } from 'react';
+import { Platform, Vibration } from 'react-native';
 
-/**
- * Checks at runtime whether expo-av's native module is linked.
- * Returns false in Expo Go (where ExponentAV is unavailable).
- */
-const isAVAvailable = (): boolean => {
-  try {
-    const { requireOptionalNativeModule } = require('expo-modules-core');
-    return !!requireOptionalNativeModule('ExponentAV');
-  } catch {
+const BROADCAST_SOUND_ASSET = require('../assets/sounds/broadcast_alert.mp3');
+const MESSAGE_SOUND_ASSET = require('../assets/sounds/message_ping.mp3');
+
+type SoundPlayerHandle = {
+  playFromStart: () => Promise<void>;
+};
+
+let broadcastPlayer: SoundPlayerHandle | null = null;
+let messagePlayer: SoundPlayerHandle | null = null;
+let playersInitialized = false;
+let initPromise: Promise<void> | null = null;
+
+// Deduplicate sound playback when both global polling & Alerts screen detect the same item
+const recentlyPlayedKeys = new Map<string, number>();
+const lastTypePlayTime: Record<'broadcast' | 'message', number> = {
+  broadcast: 0,
+  message: 0,
+};
+
+const shouldPlayEvent = (type: 'broadcast' | 'message', eventKey?: string | number): boolean => {
+  const now = Date.now();
+
+  // Prune old keys (> 60s)
+  for (const [k, ts] of recentlyPlayedKeys.entries()) {
+    if (now - ts > 60000) {
+      recentlyPlayedKeys.delete(k);
+    }
+  }
+
+  if (eventKey !== undefined && eventKey !== null && String(eventKey).trim() !== '') {
+    const key = `${type}:${String(eventKey).trim()}`;
+    if (recentlyPlayedKeys.has(key)) {
+      return false;
+    }
+    recentlyPlayedKeys.set(key, now);
+    lastTypePlayTime[type] = now;
+    return true;
+  }
+
+  // Fallback cooldown if called without an event key
+  if (now - lastTypePlayTime[type] < 1200) {
     return false;
   }
+  lastTypePlayTime[type] = now;
+  return true;
 };
 
-const avAvailable = isAVAvailable();
+/**
+ * Creates a native audio player using `expo-video` (works in both Expo Go SDK 58+ and production builds),
+ * with automatic fallback to `expo-av` if available.
+ */
+const createNativeSoundPlayer = async (asset: number): Promise<SoundPlayerHandle | null> => {
+  // 1. Primary: expo-video's createVideoPlayer (works reliably inside Expo Go & native builds)
+  try {
+    const expoVideo = require('expo-video');
+    if (typeof expoVideo?.createVideoPlayer === 'function') {
+      const player = expoVideo.createVideoPlayer(asset);
+      player.loop = false;
+      player.muted = false;
+      player.volume = 1.0;
+      try {
+        player.audioMixingMode = 'mixWithOthers';
+      } catch {}
+
+      return {
+        playFromStart: async () => {
+          try {
+            player.muted = false;
+            player.volume = 1.0;
+            player.currentTime = 0;
+            player.replay();
+            player.play();
+          } catch (err) {
+            console.warn('[useNotificationSound] expo-video replay failed:', err);
+          }
+        },
+      };
+    }
+  } catch (err) {
+    console.warn('[useNotificationSound] expo-video init skipped:', err);
+  }
+
+  // 2. Fallback: expo-av (for standalone builds where ExponentAV is linked)
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (requireOptionalNativeModule('ExponentAV')) {
+      const { Audio } = require('expo-av');
+      try {
+        await Audio.setAudioModeAsync({
+          playsInSilentModeIOS: true,
+          shouldDuckAndroid: true,
+        });
+      } catch {}
+      const { sound } = await Audio.Sound.createAsync(asset, { shouldPlay: false });
+      return {
+        playFromStart: async () => {
+          try {
+            await sound.replayAsync();
+          } catch (err) {
+            console.warn('[useNotificationSound] expo-av replay failed:', err);
+          }
+        },
+      };
+    }
+  } catch {}
+
+  return null;
+};
+
+const ensurePlayersReady = async (): Promise<void> => {
+  if (playersInitialized) return;
+  if (initPromise) return initPromise;
+
+  initPromise = (async () => {
+    const [bs, ms] = await Promise.all([
+      createNativeSoundPlayer(BROADCAST_SOUND_ASSET),
+      createNativeSoundPlayer(MESSAGE_SOUND_ASSET),
+    ]);
+    broadcastPlayer = bs;
+    messagePlayer = ms;
+    playersInitialized = true;
+  })();
+
+  await initPromise;
+};
 
 /**
- * Lazily loads an expo-av Sound object from the given asset require.
- * Returns null silently when expo-av is unavailable (e.g. Expo Go).
+ * Plays the broadcast alert chime + vibration immediately.
+ * Pass `eventKey` (e.g. notification ID) to prevent duplicate playback across screens.
  */
-const loadSound = async (asset: number): Promise<any | null> => {
-  if (!avAvailable) return null;
-  try {
-    const { Audio } = require('expo-av');
-    const { sound } = await Audio.Sound.createAsync(asset, { shouldPlay: false });
-    return sound;
-  } catch (e) {
-    console.warn('[useNotificationSound] Failed to load sound:', e);
-    return null;
+export const playBroadcastAlertSound = async (eventKey?: string | number) => {
+  if (!shouldPlayEvent('broadcast', eventKey)) return;
+
+  if (Platform.OS !== 'web') {
+    Vibration.vibrate([0, 500, 150, 500]);
+  }
+
+  await ensurePlayersReady();
+  if (broadcastPlayer) {
+    await broadcastPlayer.playFromStart();
   }
 };
 
 /**
- * Hook that provides two notification sound players:
- *  - `playBroadcastSound()` — strong attention chime for admin broadcasts
- *  - `playMessageSound()`   — short soft ping for admin direct messages
- *
- * Both functions ALWAYS vibrate AND play the sound (when expo-av is available).
- * Vibration serves as the sole feedback in Expo Go where expo-av is unavailable.
+ * Plays the direct message ping sound + vibration immediately.
+ * Pass `eventKey` (e.g. message ID) to prevent duplicate playback across screens.
+ */
+export const playMessageAlertSound = async (eventKey?: string | number) => {
+  if (!shouldPlayEvent('message', eventKey)) return;
+
+  if (Platform.OS !== 'web') {
+    Vibration.vibrate([0, 220]);
+  }
+
+  await ensurePlayersReady();
+  if (messagePlayer) {
+    await messagePlayer.playFromStart();
+  }
+};
+
+/**
+ * Hook that preloads both notification sounds and exposes deduped playback helpers:
+ *  - `playBroadcastSound(eventKey?)` — strong chime for Admin campus broadcasts
+ *  - `playMessageSound(eventKey?)`   — crisp ping for Admin direct messages
  */
 export const useNotificationSound = () => {
-  const broadcastSoundRef = useRef<any | null>(null);
-  const messageSoundRef = useRef<any | null>(null);
-
   useEffect(() => {
-    let mounted = true;
-
-    const init = async () => {
-      const [bs, ms] = await Promise.all([
-        loadSound(require('../assets/sounds/broadcast_alert.mp3')),
-        loadSound(require('../assets/sounds/message_ping.mp3')),
-      ]);
-      if (!mounted) {
-        bs?.unloadAsync();
-        ms?.unloadAsync();
-        return;
-      }
-      broadcastSoundRef.current = bs;
-      messageSoundRef.current = ms;
-    };
-
-    init();
-
-    return () => {
-      mounted = false;
-      broadcastSoundRef.current?.unloadAsync();
-      messageSoundRef.current?.unloadAsync();
-    };
+    void ensurePlayersReady();
   }, []);
 
-  /**
-   * Play the broadcast alert sound + vibrate.
-   * Pattern: two long pulses separated by a short gap (announcement feel).
-   */
-  const playBroadcastSound = async () => {
-    // Always vibrate — works in both Expo Go and production builds
-    Vibration.vibrate([0, 500, 150, 500]);
-    // Also play the audio when expo-av is available (production / dev builds)
-    if (broadcastSoundRef.current) {
-      try {
-        await broadcastSoundRef.current.replayAsync();
-      } catch (e) {
-        console.warn('[useNotificationSound] Broadcast sound replay failed:', e);
-      }
-    }
-  };
+  const playBroadcastSound = useCallback(async (eventKey?: string | number) => {
+    await playBroadcastAlertSound(eventKey);
+  }, []);
 
-  /**
-   * Play the message ping sound + vibrate.
-   * Pattern: one short pulse (chat ping feel).
-   */
-  const playMessageSound = async () => {
-    // Always vibrate — works in both Expo Go and production builds
-    Vibration.vibrate([0, 200]);
-    // Also play the audio when expo-av is available (production / dev builds)
-    if (messageSoundRef.current) {
-      try {
-        await messageSoundRef.current.replayAsync();
-      } catch (e) {
-        console.warn('[useNotificationSound] Message sound replay failed:', e);
-      }
-    }
-  };
+  const playMessageSound = useCallback(async (eventKey?: string | number) => {
+    await playMessageAlertSound(eventKey);
+  }, []);
 
   return { playBroadcastSound, playMessageSound };
 };
-

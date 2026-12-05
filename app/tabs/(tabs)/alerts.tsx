@@ -14,9 +14,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StudentBroadcastsView } from '../../../components/student/alerts/StudentBroadcastsView';
 import { StudentMessagesView } from '../../../components/student/alerts/StudentMessagesView';
 import { Shadows } from '../../../constants/theme';
+import { useSosStatus } from '../../../hooks/useSosStatus';
 import { useStudentAlerts } from '../../../hooks/useStudentAlerts';
 
 export default function AlertsScreen() {
+  const { isEmergency } = useSosStatus();
   const insets = useSafeAreaInsets();
   const topInset = Math.max(
     insets.top,
@@ -81,15 +83,22 @@ export default function AlertsScreen() {
     >
       {!selectedAdminId && (
         <View style={[styles.headerWrap, { paddingTop: topInset + 6 }]}>
-          <View style={styles.header}>
-            <Text
-              style={styles.headerTitle}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.75}
-            >
-              Alerts & Admin Chat
-            </Text>
+          <View style={[styles.header, isEmergency && styles.headerEmergency]}>
+            <View style={styles.headerTitleRow}>
+              <Text
+                style={styles.headerTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+              >
+                Alerts & Admin Chat
+              </Text>
+              {isEmergency && (
+                <View style={styles.sosBadge}>
+                  <Text style={styles.sosBadgeText}>🚨 SOS ACTIVE</Text>
+                </View>
+              )}
+            </View>
 
             <View style={styles.mainTabsBox}>
               <TouchableOpacity
@@ -175,6 +184,7 @@ export default function AlertsScreen() {
           handleSendReply={handleSendReply}
           refreshing={refreshing}
           onRefresh={onRefresh}
+          isEmergency={isEmergency}
         />
       )}
 
@@ -211,13 +221,34 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     ...Shadows.md,
   },
+  headerEmergency: {
+    backgroundColor: '#DC2626',
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    marginBottom: 12,
+  },
   headerTitle: {
     fontSize: 17,
     fontWeight: '900',
     color: '#FFFFFF',
-    marginBottom: 12,
     textAlign: 'left',
-    alignSelf: 'flex-start',
+    flexShrink: 1,
+  },
+  sosBadge: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  sosBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.5,
   },
   mainTabsBox: {
     flexDirection: 'row',

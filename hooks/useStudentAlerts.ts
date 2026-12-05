@@ -80,7 +80,7 @@ export const formatAlertTime = (ts: string) => {
 };
 
 export function useStudentAlerts() {
-  const { playMessageSound } = useNotificationSound();
+  const { playBroadcastSound, playMessageSound } = useNotificationSound();
 
   const [activeTab, setActiveTab] = useState<'broadcasts' | 'messages'>('broadcasts');
   const [activeSubTab, setActiveSubTab] = useState<'unread' | 'read'>('unread');
@@ -104,7 +104,9 @@ export function useStudentAlerts() {
   );
 
   const activeTabRef = useRef<'broadcasts' | 'messages'>('broadcasts');
-  const lastMessageCountRef = useRef<number>(0);
+  const hasInitializedRef = useRef<boolean>(false);
+  const seenAlertIdsRef = useRef<Set<string>>(new Set());
+  const seenAdminMsgIdsRef = useRef<Set<string>>(new Set());
   const messageCounterRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const isAdminOnline = useCallback((admin: any): boolean => {
@@ -312,7 +314,7 @@ export function useStudentAlerts() {
           return {
             id: String(item.id),
             sender_type: item.sender_type || item.sender || 'admin',
-            message: item.message || item.text || '',
+            message: normalizeHtml(String(item.message || item.text || '')),
             created_at: formatAlertTime(itemTimestamp),
             timestamp: parsedTimestamp,
             adminId: String(getAdminId(item)),
@@ -360,26 +362,41 @@ export function useStudentAlerts() {
       setAdminThreads(threads);
 
       const adminMessages = mappedMsgs.filter((msg) => msg.sender_type !== 'student');
-      if (
-        lastMessageCountRef.current > 0 &&
-        adminMessages.length > lastMessageCountRef.current
-      ) {
-        const newestMessage = adminMessages[adminMessages.length - 1];
-        setNewMessageAlert({
-          id: newestMessage.id,
-          sender: newestMessage.adminName || 'Admin',
-        });
-        playMessageSound();
-        setTimeout(() => setNewMessageAlert(null), 3000);
+
+      if (!hasInitializedRef.current) {
+        hasInitializedRef.current = true;
+        seenAlertIdsRef.current = new Set(mappedAlerts.map((a) => String(a.id)));
+        seenAdminMsgIdsRef.current = new Set(adminMessages.map((m) => String(m.id)));
+      } else {
+        const newlyArrivedAlerts = mappedAlerts.filter(
+          (a) => !seenAlertIdsRef.current.has(String(a.id))
+        );
+        if (newlyArrivedAlerts.length > 0) {
+          newlyArrivedAlerts.forEach((a) => seenAlertIdsRef.current.add(String(a.id)));
+          void playBroadcastSound(newlyArrivedAlerts[0].id);
+        }
+
+        const newlyArrivedAdminMsgs = adminMessages.filter(
+          (m) => !seenAdminMsgIdsRef.current.has(String(m.id))
+        );
+        if (newlyArrivedAdminMsgs.length > 0) {
+          newlyArrivedAdminMsgs.forEach((m) => seenAdminMsgIdsRef.current.add(String(m.id)));
+          const newestMessage = newlyArrivedAdminMsgs[newlyArrivedAdminMsgs.length - 1];
+          setNewMessageAlert({
+            id: newestMessage.id,
+            sender: newestMessage.adminName || 'Admin',
+          });
+          void playMessageSound(newestMessage.id);
+          setTimeout(() => setNewMessageAlert(null), 3000);
+        }
       }
-      lastMessageCountRef.current = adminMessages.length;
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [playMessageSound]);
+  }, [playBroadcastSound, playMessageSound]);
 
   useEffect(() => {
     let isMounted = true;
@@ -417,9 +434,9 @@ export function useStudentAlerts() {
     }
 
     if (activeTab === 'messages') {
-      messageCounterRef.current = setInterval(fetchData, 5000);
+      messageCounterRef.current = setInterval(fetchData, 3000);
     } else {
-      messageCounterRef.current = setInterval(fetchData, 5 * 60 * 1000);
+      messageCounterRef.current = setInterval(fetchData, 3000);
     }
 
     return () => {

@@ -1,25 +1,49 @@
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useLocationReminder } from '../hooks/useLocationReminder';
 
 /**
- * Global modal that warns the admin when location services are disabled.
- * It plays an alert sound (handled inside the hook) and offers a button
- * to open the device's location settings.
+ * Global non-dismissible modal that appears in real time whenever device location services
+ * are turned off. Triggers continuous looping alarm audio and continuous vibration
+ * until the user turns Location Services back ON.
  */
 export const LocationDisabledModal = () => {
   const { showModal, openLocationSettings } = useLocationReminder();
 
   return (
-    <Modal visible={showModal} transparent animationType="fade">
+    <Modal
+      visible={showModal}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={() => {
+        // Prevent dismissing via Android back button until location is turned back on
+      }}
+    >
       <View style={styles.backdrop}>
         <View style={styles.container}>
-          <Text style={styles.title}>Location Disabled</Text>
+          <View style={styles.iconBadge}>
+            <MaterialCommunityIcons name="map-marker-off" size={34} color="#DC2626" />
+          </View>
+
+          <Text style={styles.title}>Location Services Turned Off</Text>
+
           <Text style={styles.message}>
-            Hey admin, we won’t be able to see your location if an emergency occurs. Please turn location services back on.
+            You should turn on the location of this device to use this app.
           </Text>
-          <TouchableOpacity style={styles.button} onPress={openLocationSettings}>
-            <Text style={styles.buttonText}>Open Settings</Text>
+
+          <Text style={styles.subNote}>
+            This alert and alarm will automatically stop once location is turned back on.
+          </Text>
+
+          <TouchableOpacity
+            style={styles.button}
+            onPress={openLocationSettings}
+            activeOpacity={0.85}
+          >
+            <MaterialCommunityIcons name="crosshairs-gps" size={18} color="#FFFFFF" />
+            <Text style={styles.buttonText}>Turn On Location Settings</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -30,40 +54,73 @@ export const LocationDisabledModal = () => {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 20,
   },
   container: {
-    width: '85%',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 20,
-    elevation: 4,
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 24,
+    alignItems: 'center',
+    borderTopWidth: 5,
+    borderTopColor: '#DC2626',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.25,
+    shadowRadius: 20,
+    elevation: 12,
+  },
+  iconBadge: {
+    width: 66,
+    height: 66,
+    borderRadius: 33,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 2,
+    borderColor: '#FECACA',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 14,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#D32F2F',
+    fontSize: 19,
+    fontWeight: '900',
+    color: '#DC2626',
     marginBottom: 8,
     textAlign: 'center',
   },
   message: {
-    fontSize: 16,
-    color: '#333',
-    marginBottom: 16,
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 8,
     textAlign: 'center',
+    lineHeight: 22,
+  },
+  subNote: {
+    fontSize: 12.5,
+    color: '#64748B',
+    marginBottom: 20,
+    textAlign: 'center',
+    lineHeight: 18,
   },
   button: {
-    backgroundColor: '#1976D2',
-    paddingVertical: 12,
-    borderRadius: 6,
+    width: '100%',
+    backgroundColor: '#DC2626',
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderRadius: 12,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   buttonText: {
-    color: '#fff',
-    fontWeight: '600',
-    fontSize: 16,
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 14.5,
   },
 });
-

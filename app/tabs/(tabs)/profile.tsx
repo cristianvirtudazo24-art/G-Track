@@ -21,6 +21,7 @@ import { TermsModal } from '../../../components/TermsModal';
 import { Typography } from '../../../constants/theme';
 import { useLocation } from '../../../hooks/useLocation';
 import { useNetworkInfo } from '../../../hooks/useNetworkInfo';
+import { useSosStatus } from '../../../hooks/useSosStatus';
 import { useUser } from '../../../hooks/useUser';
 import { uploadProfilePicture } from '../../../services/api';
 import { storageService } from '../../../services/StorageService';
@@ -37,6 +38,7 @@ export default function ProfileScreen() {
 
   const router = useRouter();
   const { session, loading, clearSession } = useUser();
+  const { isEmergency } = useSosStatus();
   const { stopContinuousSharing, timeline } = useLocation();
   const { networkInfo } = useNetworkInfo();
   const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
@@ -171,7 +173,7 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         {/* Card 1: Digital Student ID Bento Card */}
-        <View style={styles.idCardBento}>
+        <View style={[styles.idCardBento, isEmergency && styles.idCardBentoEmergency]}>
           <TouchableOpacity
             style={styles.avatarContainer}
             onPress={handlePickPhoto}
@@ -187,7 +189,7 @@ export default function ProfileScreen() {
                 <Text style={styles.avatarInitials}>{initials}</Text>
               )}
             </View>
-            <View style={styles.cameraBadge}>
+            <View style={[styles.cameraBadge, isEmergency && styles.cameraBadgeEmergency]}>
               <MaterialCommunityIcons name="camera" size={10} color="#FFFFFF" />
             </View>
           </TouchableOpacity>
@@ -201,8 +203,10 @@ export default function ProfileScreen() {
             </Text>
           </View>
 
-          <View style={styles.verifiedPill}>
-            <Text style={styles.verifiedPillText}>VERIFIED</Text>
+          <View style={[styles.verifiedPill, isEmergency && styles.verifiedPillEmergency]}>
+            <Text style={styles.verifiedPillText}>
+              {isEmergency ? '🚨 SOS ACTIVE' : 'VERIFIED'}
+            </Text>
           </View>
         </View>
 
@@ -375,6 +379,10 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
+  idCardBentoEmergency: {
+    backgroundColor: '#DC2626',
+    shadowColor: '#DC2626',
+  },
   avatarContainer: {
     position: 'relative',
     marginRight: 14,
@@ -413,6 +421,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  cameraBadgeEmergency: {
+    borderColor: '#DC2626',
+  },
   idCardInfo: {
     flex: 1,
     marginRight: 8,
@@ -433,6 +444,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 99,
+  },
+  verifiedPillEmergency: {
+    backgroundColor: 'rgba(0, 0, 0, 0.25)',
   },
   verifiedPillText: {
     fontSize: 10,

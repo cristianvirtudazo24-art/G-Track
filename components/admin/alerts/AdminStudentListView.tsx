@@ -1,15 +1,14 @@
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { CLASS_FILTER_OPTIONS } from '../../../constants/Network';
+import { ClassYearDropdown } from './ClassYearDropdown';
 
 interface AdminStudentListViewProps {
   students: any[];
@@ -19,6 +18,54 @@ interface AdminStudentListViewProps {
   onSelectStudent: (student: any) => void;
 }
 
+const getStudentDisplayName = (student: any): string => {
+  if (!student) return 'Unknown Student';
+  const nested = student.student || student.user || {};
+  const joined = [
+    student.first_name || student.fname || nested.first_name,
+    student.middle_name || nested.middle_name,
+    student.last_name || student.lname || nested.last_name,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim() !== '')
+    .join(' ')
+    .trim();
+
+  return (
+    student.name ||
+    student.full_name ||
+    student.student_name ||
+    student.studentName ||
+    nested.name ||
+    nested.full_name ||
+    nested.student_name ||
+    joined ||
+    student.student_id ||
+    'Unknown Student'
+  );
+};
+
+const getStudentClassYear = (student: any): string => {
+  if (!student) return '';
+  const nested = student.student || student.user || {};
+  const raw =
+    student.class ||
+    student.class_year ||
+    student.batch ||
+    student.year ||
+    nested.class ||
+    nested.class_year ||
+    nested.batch ||
+    nested.year;
+
+  if (raw !== undefined && raw !== null && String(raw).trim() !== '' && String(raw).trim() !== '—') {
+    return String(raw).replace(/^class\s*/i, '').trim();
+  }
+
+  const code = String(student.student_id || nested.student_id || '').trim();
+  const match = code.match(/(?:^|[^\d])(20\d{2})(?:\d|$)/);
+  return match?.[1] || '';
+};
+
 export function AdminStudentListView({
   students,
   selectedClass,
@@ -26,37 +73,33 @@ export function AdminStudentListView({
   onSelectClass,
   onSelectStudent,
 }: AdminStudentListViewProps) {
+  const detectedYears = useMemo(() => {
+    const years = new Set<string>();
+    students.forEach((student) => {
+      const yr = getStudentClassYear(student);
+      if (yr) years.add(yr);
+    });
+    return Array.from(years);
+  }, [students]);
+
   const filteredStudents =
     selectedClass === 'All'
       ? students
-      : students.filter((student) => String(student.class) === String(selectedClass));
+      : students.filter(
+          (student) => getStudentClassYear(student).toLowerCase() === String(selectedClass).toLowerCase()
+        );
 
   return (
     <View style={styles.contentContainer}>
       <View style={styles.classFilterBarContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.classFilterScroll}
-        >
-          {CLASS_FILTER_OPTIONS.map((className) => (
-            <TouchableOpacity
-              key={className}
-              style={[styles.classChip, selectedClass === className && styles.classChipActive]}
-              onPress={() => onSelectClass(className)}
-              activeOpacity={0.7}
-            >
-              <Text
-                style={[
-                  styles.classChipText,
-                  selectedClass === className && styles.classChipTextActive,
-                ]}
-              >
-                {className === 'All' ? 'All Classes' : `Class ${className}`}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
+        <ClassYearDropdown
+          value={selectedClass}
+          onChange={onSelectClass}
+          allValue="All"
+          allLabel="All Classes"
+          detectedYears={detectedYears}
+          modalTitle="Filter Students by Class Year"
+        />
       </View>
 
       {loading ? (
@@ -69,7 +112,9 @@ export function AdminStudentListView({
           <MaterialCommunityIcons name="account-off-outline" size={48} color="#94A3B8" />
           <Text style={styles.emptyText}>No students found</Text>
           <Text style={styles.emptySubText}>
-            There are no students listed under Class {selectedClass}
+            {selectedClass === 'All'
+              ? 'There are no students registered yet.'
+              : `There are no students listed under Class ${selectedClass}`}
           </Text>
         </View>
       ) : (
@@ -78,45 +123,56 @@ export function AdminStudentListView({
           keyExtractor={(item, index) => `${item.id ?? item.student_id}_${index}`}
           contentContainerStyle={styles.list}
           showsVerticalScrollIndicator={false}
-          renderItem={({ item }) => (
-            <TouchableOpacity
-              style={styles.studentCard}
-              onPress={() => onSelectStudent(item)}
-              activeOpacity={0.75}
-            >
-              <View style={styles.avatarWrapper}>
-                <View style={styles.studentAvatar}>
-                  <Text style={styles.avatarInitial}>
-                    {(item.name || 'S').charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-                <View
-                  style={[
-                    styles.onlineDot,
-                    { backgroundColor: item.status === 'online' ? '#10B981' : '#94A3B8' },
-                  ]}
-                />
-              </View>
+          renderItem={({ item }) => {
+            const displayName = getStudentDisplayName(item);
+            const classYear = getStudentClassYear(item);
 
-              <View style={styles.studentInfo}>
-                <View style={styles.nameRow}>
-                  <Text style={styles.studentName} numberOfLines={1}>
-                    {item.name || 'Unknown Student'}
-                  </Text>
-                  <View style={styles.classPill}>
-                    <Text style={styles.classPillText}>Class {item.class || '—'}</Text>
+            return (
+              <TouchableOpacity
+                style={styles.studentCard}
+                onPress={() =>
+                  onSelectStudent({
+                    ...item,
+                    name: displayName,
+                    class: classYear || item.class,
+                  })
+                }
+                activeOpacity={0.75}
+              >
+                <View style={styles.avatarWrapper}>
+                  <View style={styles.studentAvatar}>
+                    <Text style={styles.avatarInitial}>
+                      {displayName.charAt(0).toUpperCase()}
+                    </Text>
                   </View>
+                  <View
+                    style={[
+                      styles.onlineDot,
+                      { backgroundColor: item.status === 'online' ? '#10B981' : '#94A3B8' },
+                    ]}
+                  />
                 </View>
-                <Text style={styles.studentDetails}>
-                  ID: {item.student_id || item.id} • Tap to message student
-                </Text>
-              </View>
 
-              <View style={styles.chevronWrapper}>
-                <MaterialCommunityIcons name="chevron-right" size={20} color="#64748B" />
-              </View>
-            </TouchableOpacity>
-          )}
+                <View style={styles.studentInfo}>
+                  <View style={styles.nameRow}>
+                    <Text style={styles.studentName} numberOfLines={1}>
+                      {displayName}
+                    </Text>
+                    <View style={styles.classPill}>
+                      <Text style={styles.classPillText}>Class {classYear || '—'}</Text>
+                    </View>
+                  </View>
+                  <Text style={styles.studentDetails}>
+                    ID: {item.student_id || item.id} • Tap to message student
+                  </Text>
+                </View>
+
+                <View style={styles.chevronWrapper}>
+                  <MaterialCommunityIcons name="chevron-right" size={20} color="#64748B" />
+                </View>
+              </TouchableOpacity>
+            );
+          }}
         />
       )}
     </View>
@@ -125,22 +181,7 @@ export function AdminStudentListView({
 
 const styles = StyleSheet.create({
   contentContainer: { flex: 1 },
-  classFilterBarContainer: { marginBottom: 8, paddingHorizontal: 14, marginTop: 2 },
-  classFilterScroll: { gap: 6, paddingVertical: 2 },
-  classChip: {
-    backgroundColor: '#FFFFFF',
-    paddingVertical: 7,
-    paddingHorizontal: 13,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  classChipActive: {
-    backgroundColor: '#4F46E5',
-    borderColor: '#4F46E5',
-  },
-  classChipText: { fontSize: 11.5, fontWeight: '800', color: '#64748B' },
-  classChipTextActive: { color: '#FFFFFF' },
+  classFilterBarContainer: { marginBottom: 10, paddingHorizontal: 14, marginTop: 2 },
   list: { paddingHorizontal: 14, paddingBottom: 40 },
   studentCard: {
     backgroundColor: '#FFFFFF',
@@ -206,4 +247,3 @@ const styles = StyleSheet.create({
   emptyText: { textAlign: 'center', color: '#64748B', fontSize: 14, marginTop: 10, fontWeight: '700' },
   emptySubText: { marginTop: 6, fontSize: 12.5, color: '#94A3B8', textAlign: 'center' },
 });
-

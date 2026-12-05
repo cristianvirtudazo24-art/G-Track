@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getChatMessages, sendChatMessage } from '../../../services/api';
 import { ChatMessage } from '../../../types/index';
+import { normalizeHtml } from '../../../utils/helpers';
 
 interface AdminStudentChatViewProps {
   student: any;
@@ -126,11 +127,9 @@ export function AdminStudentChatView({
   };
 
   const renderMessageItem = ({ item }: { item: ChatMessage }) => {
-    const isCurrentUserMessage = Boolean(
-      (item.adminId && String(item.adminId) === String(adminDbId)) ||
-        (item.sender === 'admin' && !item.adminId && adminDbId) ||
-        (item.sender === 'admin' && !adminDbId)
-    );
+    // Only messages sent by an Admin appear on the right (purple); Student messages appear on the left (white)
+    const isCurrentUserMessage = item.sender === 'admin';
+    const displayText = normalizeHtml(String(item.text || ''));
 
     const messageTime = new Date(item.timestamp).toLocaleTimeString('en-US', {
       hour: '2-digit',
@@ -157,7 +156,7 @@ export function AdminStudentChatView({
               isCurrentUserMessage ? styles.adminMessageText : styles.studentMessageText,
             ]}
           >
-            {item.text}
+            {displayText}
           </Text>
           <Text
             style={[

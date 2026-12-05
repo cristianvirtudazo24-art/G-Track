@@ -142,11 +142,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
         <View style={[styles.bentoHeader, isEmergency && styles.bentoHeaderEmergency]}>
           <View style={styles.headerTopRow}>
             <View style={styles.headerTextCol}>
-              <Text style={styles.studentMetaText} numberOfLines={1}>
-                {studentName} • Student Safety Hub
+              <Text
+                style={styles.studentNameTitle}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.8}
+              >
+                {studentName}
               </Text>
-              <Text style={styles.trackingActiveTitle} numberOfLines={1}>
-                {isEmergency ? '🚨 EMERGENCY SOS ACTIVE' : '✓ Location Tracking Active'}
+              <Text style={styles.trackingActiveSubtitle} numberOfLines={1}>
+                {isEmergency
+                  ? '🚨 EMERGENCY SOS ACTIVE'
+                  : 'Student Safety Hub • ✓ Tracking Active'}
               </Text>
             </View>
 
@@ -424,17 +431,17 @@ const styles = StyleSheet.create({
     flex: 1,
     marginRight: 10,
   },
-  studentMetaText: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.8)',
-    fontWeight: '600',
-    marginBottom: 3,
-  },
-  trackingActiveTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+  studentNameTitle: {
+    fontSize: 19,
+    fontWeight: '900',
     color: '#FFFFFF',
     letterSpacing: -0.3,
+    marginBottom: 3,
+  },
+  trackingActiveSubtitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: 'rgba(255, 255, 255, 0.85)',
   },
   statusBadge: {
     paddingHorizontal: 12,

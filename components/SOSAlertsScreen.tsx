@@ -11,7 +11,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { getSosAlerts, updateNotificationStatus, resolveSOSAlert } from '../services/api';
+import { getSosAlerts, updateNotificationStatus, resolveSOSAlert, sendChatMessage } from '../services/api';
+import { useUser } from '../hooks/useUser';
 import SOSVideoPlayer from './SOSVideoPlayer';
 import { SOSAlertVideo } from '../types/index';
 import { API_BASE_URL } from '../constants/Network';
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export const SOSAlertsScreen = ({ onBackPress }: Props) => {
+  const { session } = useUser();
   const [alerts, setAlerts] = useState<SOSAlertVideo[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -48,11 +50,21 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
     setRefreshing(false);
   };
 
-  const handleAcknowledgeAlert = async (alertId: string) => {
+  const handleAcknowledgeAlert = async (alertId: string, studentId?: string | number) => {
     try {
-      const result = await updateNotificationStatus(alertId, 'acknowledged');
+      const [result] = await Promise.all([
+        updateNotificationStatus(alertId, 'acknowledged'),
+        studentId
+          ? sendChatMessage(
+              studentId,
+              'Your SOS alert has been acknowledged',
+              session?.dbId ? String(session.dbId) : undefined,
+              session?.name || 'Admin'
+            )
+          : Promise.resolve(null),
+      ]);
       if (result) {
-        Alert.alert('Success', 'SOS alert acknowledged.', [
+        Alert.alert('Success', 'SOS alert acknowledged and student notified.', [
           { text: 'OK', onPress: () => loadSosAlerts() }
         ]);
       } else {
@@ -194,7 +206,7 @@ export const SOSAlertsScreen = ({ onBackPress }: Props) => {
           <TouchableOpacity 
             style={styles.acknowledgeBtn} 
             activeOpacity={0.8}
-            onPress={() => handleAcknowledgeAlert(String(alert.id))}
+            onPress={() => handleAcknowledgeAlert(String(alert.id), alert.studentId)}
           >
             <MaterialCommunityIcons name="eye-outline" size={16} color="white" style={{ marginRight: 6 }} />
             <Text style={styles.cardActionBtnText}>Acknowledged</Text>

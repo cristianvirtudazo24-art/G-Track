@@ -568,7 +568,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                         setErrorMsg(null);
                       }}
                       secureTextEntry={!showPassword}
-                      placeholder="Enter current password (or leave blank for default)"
+                      placeholder="Current password (optional)"
                       placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />
@@ -592,7 +592,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                         setErrorMsg(null);
                       }}
                       secureTextEntry={!showPassword}
-                      placeholder="Enter new password (min. 6 chars)"
+                      placeholder="New password (min. 6 chars)"
                       placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />
@@ -626,7 +626,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
                         setErrorMsg(null);
                       }}
                       secureTextEntry={!showPassword}
-                      placeholder="Re-enter new password"
+                      placeholder="Confirm new password"
                       placeholderTextColor="#94A3B8"
                       autoCapitalize="none"
                     />

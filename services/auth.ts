@@ -184,7 +184,22 @@ export class AuthService extends BaseApiService {
             : rawUser.staff_id || rawUser.admin_id || identifier;
 
         const dbRecord = await this.fetchUserProfileFromDatabase(role, lookupId, lookupCode);
-        const hydratedUser = dbRecord ? { ...dbRecord, ...rawUser } : rawUser;
+        const hydratedUser = dbRecord ? { ...dbRecord, ...rawUser } : { ...rawUser };
+
+        // Preserve top-level login flags if the server places them outside `student`/`user`
+        const topLevelFlags = [
+          'must_change_password',
+          'first_login',
+          'is_first_login',
+          'requires_password_change',
+          'password_changed',
+          'password_changed_at',
+        ];
+        topLevelFlags.forEach((flag) => {
+          if (response.data[flag] !== undefined && hydratedUser[flag] === undefined) {
+            hydratedUser[flag] = response.data[flag];
+          }
+        });
 
         return {
           success: true,
